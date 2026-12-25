@@ -1,7 +1,8 @@
 // Step grid, pattern slots and song chain.
 import { $, el, pressed, toast } from './dom.js';
+import { ask } from './ask.js';
 import { noteName } from '../kits.js';
-import { toggleNote, setLength, isAudible, PATTERN_NAMES } from '../project.js';
+import { toggleNote, setLength, mergePattern, isAudible, PATTERN_NAMES } from '../project.js';
 
 export function createSequencer(app) {
   let page = 0;
@@ -120,13 +121,12 @@ export function createSequencer(app) {
   }
 
   function toggle(bank, key, step) {
-    app.checkpoint();
     const added = toggleNote(pattern(), bank, key, step, Number($('#brushVel').value));
     if (added) {
       added.len = Number($('#brushLen').value);
       if (!transport.playing) app.playVoice(bank, key, added.vel);
     }
-    app.changed();
+    app.changed(added ? 'Add note' : 'Remove note');
     render();
   }
 
@@ -134,6 +134,7 @@ export function createSequencer(app) {
     renderPatterns();
     $('#length').value = pattern().length;
     $('#pasteBtn').disabled = !clipboard;
+    $('#pasteBtn').textContent = clipboard ? `Paste ${PATTERN_NAMES[clipboard.from]}` : 'Paste';
     renderGrid();
   }
 
@@ -142,20 +143,19 @@ export function createSequencer(app) {
     pressed($('#songModeBtn'), transport.songMode);
     $('#songAdd').replaceChildren(...[...PATTERN_NAMES].map((name, i) => el('button', {
       class: 'chip', textContent: `+ ${name}`,
-      onclick: () => { app.checkpoint(); song.push(i); app.changed(); renderSong(); },
+      onclick: () => { song.push(i); app.changed(`Add ${name} to song`); renderSong(); },
     })));
     const move = (from, to) => {
       if (to < 0 || to >= song.length) return;
-      app.checkpoint();
       song.splice(to, 0, ...song.splice(from, 1));
-      app.changed();
+      app.changed('Reorder song');
       renderSong();
     };
     $('#songList').replaceChildren(...song.map((index, i) => el('li', {},
       el('button', { textContent: '‹', 'aria-label': 'Move earlier', onclick: () => move(i, i - 1) }),
       el('b', { textContent: PATTERN_NAMES[index] }),
       el('button', { textContent: '›', 'aria-label': 'Move later', onclick: () => move(i, i + 1) }),
-      el('button', { textContent: '✕', 'aria-label': 'Remove', onclick: () => { app.checkpoint(); song.splice(i, 1); app.changed(); renderSong(); } }),
+      el('button', { textContent: '✕', 'aria-label': 'Remove', onclick: () => { song.splice(i, 1); app.changed(`Remove ${PATTERN_NAMES[index]} from song`); renderSong(); } }),
     )));
   }
 
@@ -192,37 +192,103 @@ export function createSequencer(app) {
   }
 
   compact.addEventListener('change', () => { page = 0; renderGrid(); });
-  $('#length').addEventListener('change', (e) => {
-    app.checkpoint();
-    setLength(pattern(), Number(e.target.value));
-    app.changed();
+  // Anything that removes notes says what it will do and asks first. The target
+  // is captured before asking: song mode can move on while the dialog is open.
+  const count = (notes) => `${notes} ${notes === 1 ? 'note' : 'notes'}`;
+  const bars = (length) => `${length / 16} ${length === 16 ? 'bar' : 'bars'}`;
+  const UNDO_HINT = 'You can undo this with ↶.';
+
+  function apply(label) {
+    app.changed(label);
     render();
+    toast(`${label}. ↶ undoes it.`);
+  }
+
+  $('#length').addEventListener('change', async (e) => {
+    const target = pattern();
+    const name = PATTERN_NAMES[transport.pattern];
+    const length = Number(e.target.value);
+    const lost = target.notes.filter((n) => n.step >= length).length;
+    if (lost && !await ask({
+      title: `Shorten pattern ${name}?`,
+      lines: [`It goes from ${bars(target.length)} to ${bars(length)}, which removes ${count(lost)} from the end.`, UNDO_HINT],
+      choices: [{ value: true, label: 'Shorten', primary: true }],
+    })) return render();
+    setLength(target, length);
+    apply(`Set ${name} to ${bars(length)}`);
   });
+
   $('#copyBtn').addEventListener('click', () => {
-    clipboard = structuredClone(pattern());
+    if (!pattern().notes.length) return toast('This pattern is empty, so there is nothing to copy.');
+    clipboard = { from: transport.pattern, length: pattern().length, notes: structuredClone(pattern().notes) };
     render();
-    toast(`Copied pattern ${PATTERN_NAMES[transport.pattern]}`);
+    toast(`Copied ${PATTERN_NAMES[clipboard.from]}. Pick another pattern, then press Paste.`);
   });
-  $('#pasteBtn').addEventListener('click', () => {
-    app.checkpoint();
-    Object.assign(pattern(), { length: clipboard.length, notes: structuredClone(clipboard.notes) });
-    app.changed();
-    render();
+
+  $('#pasteBtn').addEventListener('click', async () => {
+    const source = structuredClone(clipboard);
+    const index = transport.pattern;
+    const target = app.project.patterns[index];
+    const from = PATTERN_NAMES[source.from];
+    const to = PATTERN_NAMES[index];
+    const has = target.notes.length;
+    const longest = Math.max(source.length, target.length);
+    const lines = [`Copied pattern ${from} has ${count(source.notes.length)} over ${bars(source.length)}.`];
+    if (has) {
+      lines.push(`Pattern ${to} already has ${count(has)} over ${bars(target.length)}.`,
+        `Add keeps everything in ${to} and layers ${from} on top.${source.length !== target.length ? ` The shorter one repeats to fill ${bars(longest)}.` : ''}`,
+        `Replace deletes what is in ${to} and puts ${from} there instead.`);
+    } else {
+      lines.push(`Pattern ${to} is empty, so it becomes a copy of ${from}.`);
+    }
+    const choice = await ask({
+      title: `Paste ${from} into ${to}?`,
+      lines: [...lines, UNDO_HINT],
+      choices: has
+        ? [{ value: 'replace', label: `Replace ${to}` }, { value: 'add', label: `Add to ${to}`, primary: true }]
+        : [{ value: 'replace', label: 'Paste', primary: true }],
+    });
+    if (!choice) return;
+    if (choice === 'add') {
+      mergePattern(target, source);
+      apply(`Add ${from} to ${to}`);
+    } else {
+      Object.assign(target, { length: source.length, notes: source.notes });
+      apply(has ? `Replace ${to} with ${from}` : `Paste ${from} into ${to}`);
+    }
   });
-  $('#clearBtn').addEventListener('click', () => {
-    app.checkpoint();
-    pattern().notes = [];
-    app.changed();
-    render();
-    toast('Pattern cleared. Undo brings it back.');
+
+  $('#clearBtn').addEventListener('click', async () => {
+    const target = pattern();
+    const name = PATTERN_NAMES[transport.pattern];
+    if (!target.notes.length) return toast(`Pattern ${name} is already empty.`);
+    if (!await ask({
+      title: `Clear pattern ${name}?`,
+      lines: [`This removes all ${count(target.notes.length)} in it. Other patterns stay as they are.`, UNDO_HINT],
+      choices: [{ value: true, label: `Clear ${name}`, primary: true }],
+    })) return;
+    target.notes = [];
+    apply(`Clear ${name}`);
   });
-  $('#clearRowBtn').addEventListener('click', () => {
-    app.checkpoint();
-    const { bank, key } = app.selectedVoice();
-    pattern().notes = pattern().notes.filter((n) => n.bank !== bank || n.key !== key);
-    app.changed();
-    render();
+
+  $('#clearRowBtn').addEventListener('click', async () => {
+    const target = pattern();
+    const name = PATTERN_NAMES[transport.pattern];
+    const { bank: bankId, key } = app.selectedVoice();
+    const bank = app.project.banks.find((b) => b.id === bankId);
+    const row = bank.kind === 'drum' ? bank.pads[key].name : `${bank.name} ${noteName(key)}`;
+    const mine = (n) => n.bank === bankId && n.key === key;
+    const lost = target.notes.filter(mine).length;
+    if (!lost) return toast(`${row} has no notes in pattern ${name}.`);
+    if (!await ask({
+      title: `Clear the ${row} row?`,
+      lines: [`This removes ${count(lost)} of ${row} from pattern ${name}. Other rows stay.`, UNDO_HINT],
+      choices: [{ value: true, label: 'Clear row', primary: true }],
+    })) return;
+    target.notes = target.notes.filter((n) => !mine(n));
+    apply(`Clear ${row} in ${name}`);
   });
+
   $('#songModeBtn').addEventListener('click', () => {
     if (!transport.songMode && !app.project.song.length) return toast('Add some patterns to the song first.');
     const was = transport.playing;
@@ -231,11 +297,17 @@ export function createSequencer(app) {
     renderSong();
     if (was) app.play();
   });
-  $('#songClearBtn').addEventListener('click', () => {
-    app.checkpoint();
+  $('#songClearBtn').addEventListener('click', async () => {
+    const { length } = app.project.song;
+    if (!length) return toast('The song is already empty.');
+    if (!await ask({
+      title: 'Clear the song?',
+      lines: [`This empties the chain of ${length} patterns. The patterns themselves are not touched.`, UNDO_HINT],
+      choices: [{ value: true, label: 'Clear song', primary: true }],
+    })) return;
     app.project.song = [];
     transport.songMode = false;
-    app.changed();
+    app.changed('Clear song');
     renderSong();
   });
 

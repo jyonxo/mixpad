@@ -5,11 +5,12 @@ import { readFile, readdir } from 'node:fs/promises';
 import { synthDrum, synthNote, DRUM_IDS, INSTRUMENTS, rootFor } from '../public/js/dsp.js';
 import { defaultBanks, padNote } from '../public/js/kits.js';
 import {
-  createProject, normalizeProject, toggleNote, setLength, quantizeStep, addRecorded, isAudible, toggleChannel,
+  createProject, normalizeProject, toggleNote, setLength, quantizeStep, addRecorded, isAudible, toggleChannel, mergePattern,
 } from '../public/js/project.js';
 import { timeline, swungPosition, stepSeconds } from '../public/js/timing.js';
 import { encodeWav, decodeWav, toBase64, fromBase64 } from '../public/js/wav.js';
 import { toMidi, gmNote } from '../public/js/midifile.js';
+import { createHistory } from '../public/js/history.js';
 import { demoProject } from '../public/js/demo.js';
 
 const sane = (data, label) => {
@@ -142,6 +143,42 @@ test('drum pitch offsets survive a save; melodic notes ignore them', () => {
   const back = normalizeProject(JSON.parse(JSON.stringify(p)));
   assert.equal(back.banks[0].transpose, -3);
   assert.deepEqual(back.patterns[0].notes.map((n) => n.tune), [7, undefined]);
+});
+
+test('pasting with Add keeps both patterns and repeats the shorter one', () => {
+  const note = (step, key, vel = 0.9) => ({ step, bank: 'drums', key, vel, len: 1 });
+  const target = { name: 'B', length: 32, notes: [note(0, 0, 0.2), note(20, 1)] };
+  const source = { name: 'A', length: 16, notes: [note(0, 0), note(4, 2)] };
+  assert.equal(mergePattern(target, source), 3);
+  assert.equal(target.length, 32);
+  for (const [step, key] of [[0, 0], [20, 1], [4, 2], [16, 0], [20, 2]]) {
+    assert.ok(target.notes.some((n) => n.step === step && n.key === key), `${step}/${key}`);
+  }
+  assert.equal(target.notes.length, 5);
+  assert.equal(target.notes.find((n) => n.step === 0).vel, 0.2, 'the existing note wins');
+  assert.equal(source.notes.length, 2, 'the copied pattern is not changed');
+});
+
+test('undo and redo step through labelled changes', () => {
+  let time = 0;
+  const h = createHistory(3, () => time);
+  h.reset('a');
+  assert.equal(h.undo(), null);
+  h.record('b', 'one');
+  h.record('b', 'no change');
+  h.record('c', 'drag', 'slider');
+  h.record('d', 'drag', 'slider');
+  assert.equal(h.undo().state, 'b', 'a drag is one step');
+  assert.equal(h.redoLabel, 'drag');
+  assert.equal(h.redo().state, 'd');
+  time = 5000;
+  h.record('e', 'drag', 'slider');
+  assert.equal(h.undo().state, 'd', 'a later drag is its own step');
+  h.record('f', 'new edit');
+  assert.equal(h.redo(), null, 'editing drops the redo stack');
+  h.record('g', 'x');
+  h.record('h', 'y');
+  assert.deepEqual([h.undo(), h.undo(), h.undo(), h.undo()].map((s) => s?.state), ['g', 'f', 'd', undefined], 'oldest steps fall off');
 });
 
 test('WAV and base64 round trip', () => {

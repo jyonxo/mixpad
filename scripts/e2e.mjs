@@ -102,6 +102,52 @@ try {
     assert.equal(await count(), before);
   });
 
+  await step('paste asks first, can add or replace, and undo/redo cover it', async () => {
+    const on = () => page.locator('#grid .cell.on').count();
+    const open = (i) => page.locator('#patterns button').nth(i).click();
+    const choose = async (label) => {
+      await page.waitForSelector('#confirm[open]');
+      await page.click(`#confirm button:has-text("${label}")`);
+    };
+    const a = await on();
+    await page.click('#copyBtn');
+    await open(4);
+    await page.click('#pasteBtn');
+    await choose('Paste');
+    assert.equal(await on(), a);
+    // Give E something of its own, then add A on top of it again.
+    await page.locator('#grid .track').first().locator('.cell').nth(1).click();
+    const e = await on();
+    await page.click('#pasteBtn');
+    assert.match(await page.textContent('#confirmText'), /already has .* notes/);
+    await page.screenshot({ path: `${shots}/paste.png` });
+    await choose('Cancel');
+    assert.equal(await on(), e);
+    await page.click('#pasteBtn');
+    await choose('Add to E');
+    assert.equal(await on(), e, 'adding keeps the extra note');
+    await page.click('#pasteBtn');
+    await choose('Replace E');
+    assert.equal(await on(), a);
+    await page.click('#undoBtn');
+    assert.equal(await on(), e);
+    await page.click('#redoBtn');
+    assert.equal(await on(), a);
+    await page.click('#clearBtn');
+    await choose('Clear E');
+    assert.equal(await on(), 0);
+    await page.keyboard.press('Control+z');
+    assert.equal(await on(), a);
+    // Tempo is covered too.
+    await page.click('#tempoUp');
+    await page.click('#undoBtn');
+    assert.equal(await page.inputValue('#tempo'), '92');
+    await page.click('#clearBtn');
+    await choose('Clear E');
+    await open(0);
+    assert.equal(await on(), a, 'pattern A was never touched');
+  });
+
   await step('solo and mute from the sequence grid change what is heard', async () => {
     const level = () => page.evaluate(async () => {
       const g = document.querySelector('#scope');

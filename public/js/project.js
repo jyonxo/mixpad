@@ -84,6 +84,25 @@ export function setLength(pattern, length) {
  * `mutes` and `solos` hold channel ids: a bank id for a whole instrument, or
  * "bank:pad" for a single drum sound.
  */
+/**
+ * Layer `source` on top of `target` without losing anything from either. The
+ * shorter one is repeated to the longer one's length, and where both have the
+ * same sound on the same step the target's note stays.
+ */
+export function mergePattern(target, source) {
+  const length = Math.max(target.length, source.length);
+  const layer = structuredClone(source);
+  setLength(layer, length);
+  setLength(target, length);
+  let added = 0;
+  for (const n of layer.notes) {
+    if (target.notes.some((t) => sameVoice(t, n.bank, n.key) && Math.abs(t.step - n.step) < 0.25)) continue;
+    target.notes.push(n);
+    added += 1;
+  }
+  return added;
+}
+
 export function isAudible(project, bankId, key) {
   const covers = (list) => list.includes(bankId) || list.includes(`${bankId}:${key}`);
   if (covers(project.mutes)) return false;

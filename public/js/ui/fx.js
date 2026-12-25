@@ -35,7 +35,7 @@ export function createFxPanel(app) {
       const output = el('output', { textContent: format(fx[prop]) });
       const input = el('input', {
         type: 'range', min, max, step, 'aria-label': label,
-        oninput: (e) => { fx[prop] = Number(e.target.value); output.textContent = format(fx[prop]); app.changed(); },
+        oninput: (e) => { fx[prop] = Number(e.target.value); output.textContent = format(fx[prop]); app.changed(label, `fx:${prop}`); },
       });
       input.value = fx[prop];
       return el('label', { class: 'control' }, label, output, input);

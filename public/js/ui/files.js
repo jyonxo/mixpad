@@ -140,7 +140,7 @@ export function createFiles(app) {
   });
   $('#nameInput').addEventListener('change', async (e) => {
     app.project.name = e.target.value.trim() || 'Untitled';
-    app.changed();
+    app.changed('Rename project');
     await app.save();
     renderList();
   });

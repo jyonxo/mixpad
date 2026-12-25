@@ -52,10 +52,11 @@ export function createSoundPanel(app) {
   const settings = () => (bank().kind === 'melodic' ? bank().settings : bank().pads[app.selected]);
   const key = () => (bank().kind === 'melodic' ? padNote(bank(), app.selected) : app.selected);
 
-  function edit(mutate) {
-    app.checkpoint();
+  const where = () => `${bank().id}:${bank().kind === 'melodic' ? '' : app.selected}`;
+
+  function edit(mutate, label = 'Sound change') {
     mutate();
-    app.changed();
+    app.changed(label);
     dirty = true;
     render();
     app.refresh();
@@ -95,11 +96,10 @@ export function createSoundPanel(app) {
   }
 
   function useSample(sample, target, index) {
-    app.checkpoint();
     // Undo may have replaced the project while we waited.
     const pad = app.project.banks.find((b) => b.id === target.id).pads[index];
     Object.assign(pad, { sound: `sample:${sample.id}`, name: sample.name.slice(0, 24), start: 0, end: 1 });
-    app.changed();
+    app.changed(`Add ${pad.name} to a pad`);
     render();
     app.refresh();
     app.audition();
@@ -148,18 +148,15 @@ export function createSoundPanel(app) {
     const nodes = SLIDERS.map(([prop, label, min, max, step, format]) => {
       const log = prop === 'cutoff';
       const output = el('output', { textContent: format(s[prop]) });
-      let touched = false;
       const input = el('input', {
         type: 'range', min, max, step, 'aria-label': label,
         oninput: (e) => {
-          if (!touched) app.checkpoint();
-          touched = true;
           s[prop] = log ? toHz(Number(e.target.value)) : Number(e.target.value);
           output.textContent = format(s[prop]);
-          app.changed();
+          app.changed(label, `${prop}:${where()}`);
           dirty = true;
         },
-        onchange: () => { touched = false; app.audition(); },
+        onchange: () => app.audition(),
       });
       input.value = log ? fromHz(s[prop]) : s[prop];
       return el('label', { class: 'control' }, label, output, input);
@@ -207,7 +204,6 @@ export function createSoundPanel(app) {
     if (!current) return;
     const s = settings();
     const x = at(e);
-    app.checkpoint();
     drag = Math.abs(x - s.start) < Math.abs(x - s.end) ? 'start' : 'end';
     canvas.setPointerCapture(e.pointerId);
     move(e);
@@ -218,7 +214,7 @@ export function createSoundPanel(app) {
     const x = at(e);
     if (drag === 'start') s.start = Math.min(x, s.end - 0.01);
     else s.end = Math.max(x, s.start + 0.01);
-    app.changed();
+    app.changed('Trim', `trim:${where()}`);
     dirty = true;
   }
   canvas.addEventListener('pointermove', move);

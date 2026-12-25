@@ -173,7 +173,10 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360p
 .mixer .strip { display: grid; grid-template-columns: 100px 1fr 1fr; gap: 6px; align-items: center; margin-bottom: 5px; }
 .mixer .strip > span { border-left: 3px solid var(--c); padding-left: 8px; font-size: 13px; }
 
+.btn:disabled { opacity: .35; cursor: default; }
 /* ---------- dialog & toast ---------- */
+#confirmText p { margin: 10px 0; color: var(--muted); }
+#confirmChoices { justify-content: flex-end; margin: 14px 0 0; }
 dialog { margin: auto; width: min(520px, 94vw); max-height: 88dvh; overflow: auto; padding: 16px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
 dialog::backdrop { background: #000a; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }

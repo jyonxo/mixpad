@@ -1,5 +1,6 @@
 // Application state and wiring.
 import { $, el, pressed, toast } from './ui/dom.js';
+import { createHistory } from './history.js';
 import { createScope, drawWave, fitCanvas } from './ui/visuals.js';
 import { createSoundPanel } from './ui/sound.js';
 import { createSequencer } from './ui/sequencer.js';
@@ -25,8 +26,8 @@ const VISUAL_ORDER = [12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3];
 let graph = null;
 let saveTimer = null;
 let dirtySave = false;
-const undoStack = [];
-const redoStack = [];
+const history = createHistory();
+let take = 0; // each recording pass undoes as one step
 const held = new Map(); // pointer or key id -> { voice, note, startedAt }
 const loops = new Map(); // bank:key -> voice
 const padEls = [];
@@ -67,7 +68,7 @@ const transport = createTransport({
     syncTransport();
   },
   onRecorded() {
-    app.changed();
+    app.changed('Recording', `take:${take}`);
     sequencer.render();
   },
 });
@@ -105,27 +106,40 @@ app.save = async () => {
   }
 };
 
-app.changed = () => {
+function persist() {
   dirtySave = true;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(app.save, 600);
   if (graph) updateGraph(graph, app.project);
+}
+
+/**
+ * Call after every edit. `label` is what Undo will say it undid; edits with the
+ * same `group` made in quick succession undo together.
+ */
+app.changed = (label = 'Change', group = null) => {
+  history.record(JSON.stringify(app.project), label, group);
+  persist();
+  syncHistory();
 };
 
-app.checkpoint = () => {
-  undoStack.push(JSON.stringify(app.project));
-  if (undoStack.length > 60) undoStack.shift();
-  redoStack.length = 0;
-};
+function syncHistory() {
+  for (const [id, label, verb] of [['#undoBtn', history.undoLabel, 'Undo'], ['#redoBtn', history.redoLabel, 'Redo']]) {
+    $(id).disabled = !label;
+    $(id).title = label ? `${verb}: ${label}` : `Nothing to ${verb.toLowerCase()}`;
+    $(id).setAttribute('aria-label', $(id).title);
+  }
+}
 
-function travel(from, to) {
-  if (!from.length) return toast('Nothing to undo.');
-  to.push(JSON.stringify(app.project));
-  // Undo is for edits; it leaves what you are soloing and muting alone.
-  const { mutes, solos } = app.project;
-  app.project = { ...JSON.parse(from.pop()), mutes, solos };
-  app.changed();
+function travel(direction) {
+  releaseAll();
+  const step = history[direction]();
+  if (!step) return toast(`Nothing to ${direction}.`);
+  app.project = JSON.parse(step.state);
+  persist();
   renderAll();
+  syncHistory();
+  toast(`${direction === 'undo' ? 'Undid' : 'Redid'}: ${step.label}`);
 }
 
 function syncSolo() {
@@ -137,8 +151,8 @@ function syncSolo() {
   });
 }
 
-function channelsChanged() {
-  app.changed();
+function channelsChanged(label) {
+  app.changed(label);
   sequencer.render();
   fxPanel.render();
   syncSolo();
@@ -146,13 +160,13 @@ function channelsChanged() {
 
 app.toggleChannel = (list, id) => {
   toggleChannel(app.project, list, id);
-  channelsChanged();
+  channelsChanged(list === 'solos' ? 'Solo' : 'Mute');
 };
 
 document.querySelectorAll('.clear-solo').forEach((b) => b.addEventListener('click', () => {
   app.project.solos = [];
   app.project.mutes = [];
-  channelsChanged();
+  channelsChanged('Clear solo and mute');
 }));
 
 app.open = async (project, id) => {
@@ -166,13 +180,12 @@ app.open = async (project, id) => {
     const sample = await loadSample(s).catch(() => null);
     if (sample) userSamples.set(s, sample);
   }));
-  undoStack.length = 0;
-  redoStack.length = 0;
   transport.pattern = 0;
   transport.songMode = false;
-  dirtySave = true;
-  app.changed();
+  history.reset(JSON.stringify(app.project));
+  persist();
   renderAll();
+  syncHistory();
 };
 
 // ---------------------------------------------------------------- playing
@@ -239,7 +252,7 @@ function release(id) {
   if (h.note) {
     const steps = (graph.ctx.currentTime - h.startedAt) / stepSeconds(app.project.tempo);
     h.note.len = clamp(Math.round(steps * 4) / 4, 0.25, 64);
-    app.changed();
+    app.changed('Recording', `take:${take}`);
     sequencer.render();
   }
 }
@@ -324,9 +337,8 @@ function shiftPitch(direction) {
   const next = clamp(bank[prop] + direction, lo, hi);
   if (next === bank[prop]) return;
   releaseAll();
-  app.checkpoint();
   bank[prop] = next;
-  app.changed();
+  app.changed(`Pitch of ${bank.name}`, `pitch:${bank.id}`);
   app.refresh();
   soundPanel.render();
 }
@@ -426,7 +438,7 @@ $('#playBtn').addEventListener('click', () => (transport.playing || background.a
 $('#recBtn').addEventListener('click', () => {
   transport.recording = !transport.recording;
   if (transport.recording) {
-    app.checkpoint();
+    take += 1;
     if (!transport.playing) {
       app.play();
       toast('Count-in… then play the pads.');
@@ -463,7 +475,7 @@ $('#bgBtn').addEventListener('click', async () => {
 function setTempo(value) {
   if (!Number.isFinite(value)) return syncHeader();
   app.project.tempo = clamp(Math.round(value), 40, 240);
-  app.changed();
+  app.changed('Tempo', 'tempo');
   syncHeader();
 }
 $('#tempo').addEventListener('change', (e) => setTempo(Number(e.target.value || NaN)));
@@ -476,10 +488,10 @@ $('#tapBtn').addEventListener('pointerdown', () => {
   taps = [...taps, now].slice(-5);
   if (taps.length > 1) setTempo(60000 / ((taps.at(-1) - taps[0]) / (taps.length - 1)));
 });
-$('#swing').addEventListener('input', (e) => { app.project.swing = Number(e.target.value); app.changed(); syncHeader(); });
-$('#master').addEventListener('input', (e) => { app.project.master = Number(e.target.value); app.changed(); });
-$('#undoBtn').addEventListener('click', () => travel(undoStack, redoStack));
-$('#redoBtn').addEventListener('click', () => travel(redoStack, undoStack));
+$('#swing').addEventListener('input', (e) => { app.project.swing = Number(e.target.value); app.changed('Swing', 'swing'); syncHeader(); });
+$('#master').addEventListener('input', (e) => { app.project.master = Number(e.target.value); app.changed('Volume', 'volume'); });
+$('#undoBtn').addEventListener('click', () => travel('undo'));
+$('#redoBtn').addEventListener('click', () => travel('redo'));
 $('#quantize').addEventListener('change', (e) => { transport.quantize = Number(e.target.value); });
 for (const id of ['#repeatBtn', '#velBtn', '#selectBtn']) {
   $(id).addEventListener('click', () => {
@@ -503,12 +515,13 @@ narrow.addEventListener('change', () => showTab(document.body.dataset.view));
 
 // ---------------------------------------------------------------- keyboard, MIDI
 
-const typing = (e) => e.target.matches('input:not([type=range]), textarea, select') || $('#menu').open;
+const typing = (e) => e.target.matches('input:not([type=range]), textarea, select') || $('#menu').open || $('#confirm').open;
 window.addEventListener('keydown', (e) => {
   if (typing(e)) return;
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+  const key = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y')) {
     e.preventDefault();
-    return e.shiftKey ? travel(redoStack, undoStack) : travel(undoStack, redoStack);
+    return travel(key === 'y' || e.shiftKey ? 'redo' : 'undo');
   }
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   if (e.code === 'Space') {

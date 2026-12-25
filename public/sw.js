@@ -3,9 +3,9 @@ const CACHE = 'mixpad-v1';
 const SHELL = [
   '/', '/styles.css', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-180.png',
   '/icons/icon-192.png', '/icons/icon-512.png',
-  ...['app', 'audio-session', 'background', 'demo', 'dsp', 'engine', 'kits', 'midifile', 'project', 'render',
+  ...['app', 'audio-session', 'background', 'demo', 'dsp', 'engine', 'history', 'kits', 'midifile', 'project', 'render',
     'samples', 'storage', 'ticker.worker', 'timing', 'transport', 'wav',
-    'ui/dom', 'ui/files', 'ui/fx', 'ui/sequencer', 'ui/sound', 'ui/visuals'].map((f) => `/js/${f}.js`),
+    'ui/ask', 'ui/dom', 'ui/files', 'ui/fx', 'ui/sequencer', 'ui/sound', 'ui/visuals'].map((f) => `/js/${f}.js`),
 ];
 
 self.addEventListener('install', (event) => {
