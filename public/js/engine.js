@@ -16,7 +16,7 @@ function pcm(key, rate, make) {
 }
 
 /** What should be heard when `key` of `bankId` is triggered. */
-export function resolve(project, bankId, key, rate = 44100) {
+export function resolve(project, bankId, key, rate = 44100, tune = 0) {
   const bank = project.banks.find((b) => b.id === bankId);
   if (!bank) return null;
   if (bank.kind === 'melodic') {
@@ -32,7 +32,7 @@ export function resolve(project, bankId, key, rate = 44100) {
   }
   const pad = bank.pads[key];
   if (!pad?.sound) return null;
-  const base = { bank, key, settings: pad, name: pad.name, label: pad.name, id: pad.sound, semis: 0 };
+  const base = { bank, key, settings: pad, name: pad.name, label: pad.name, id: pad.sound, semis: bank.transpose + tune };
   if (pad.sound.startsWith('sample:')) {
     const sample = userSamples.get(pad.sound.slice(7));
     return sample ? { ...base, rate: sample.rate, data: sample.data } : null;
@@ -250,7 +250,7 @@ export function startVoice(graph, project, sound, { when, vel = 1, hold, loop = 
 
 /** Sequenced notes: gate and loop sounds last as long as the note. */
 export function startNote(graph, project, event, when) {
-  const sound = resolve(project, event.bank, event.key);
+  const sound = resolve(project, event.bank, event.key, 44100, event.tune);
   if (!sound) return null;
   const mode = sound.settings.mode;
   return startVoice(graph, project, sound, {

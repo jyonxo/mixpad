@@ -131,6 +131,36 @@ try {
     assert.ok(await page.locator('#grid .cell.on').count() >= 2);
   });
 
+  await step('pitch up/down and 16 pitches', async () => {
+    await page.click('.banks button:has-text("Mallets")');
+    const first = () => page.textContent('[aria-label^="Pad 1:"] b');
+    assert.equal(await first(), 'C4');
+    await page.click('#pitchUp');
+    assert.equal(await first(), 'C5');
+    await page.keyboard.press('Minus');
+    await page.keyboard.press('Minus');
+    assert.equal(await first(), 'C3');
+    await page.click('.banks button:has-text("Drums")');
+    await page.click('#pitchUp');
+    assert.match(await page.textContent('#pitchLabel'), /\+1 st/);
+    await page.click('#pitchDown');
+    await page.click('[aria-label^="Pad 2:"]');
+    await page.click('#levelsBtn');
+    assert.equal(await page.textContent('[aria-label^="Pad 5:"] b'), '0 st');
+    assert.equal(await page.textContent('[aria-label^="Pad 16:"] b'), '+11 st');
+    // Record a high hit into an empty pattern and find its pitch in the grid.
+    await page.locator('#patterns button').nth(3).click();
+    await page.click('#recBtn');
+    await page.waitForTimeout(2900);
+    await page.click('[aria-label^="Pad 8:"]');
+    await page.waitForTimeout(200);
+    await page.click('#playBtn');
+    assert.equal(await page.locator('#grid .cell.on').first().textContent(), '+3');
+    await page.screenshot({ path: `${shots}/levels.png` });
+    await page.click('#levelsBtn');
+    await page.locator('#patterns button').nth(0).click();
+  });
+
   await step('sound editing: instrument, pitch, waveform trim', async () => {
     await page.click('.banks button:has-text("Keys")');
     await page.click('[data-tab="sound"]');
@@ -223,7 +253,7 @@ try {
       await m.page.tap('[aria-label^="Pad 1:"]');
       assert.equal(await started(m.page), 1);
       // Everything needed to play must be on screen without scrolling.
-      for (const selector of ['.banks button:first-child', '[aria-label^="Pad 1:"]', '[aria-label^="Pad 13:"]', '#playBtn']) {
+      for (const selector of ['.banks button:first-child', '[aria-label^="Pad 1:"]', '[aria-label^="Pad 13:"]', '#playBtn', '#pitchUp']) {
         assert.ok(await m.page.locator(selector).evaluate((n) => {
           const r = n.getBoundingClientRect();
           return r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === n;

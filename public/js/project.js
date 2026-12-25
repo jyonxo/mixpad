@@ -162,6 +162,7 @@ export function normalizeProject(raw) {
     }
     return {
       ...bank,
+      transpose: Math.round(num(src.transpose, -24, 24, 0)),
       pads: bank.pads.map((pad, i) => {
         const s = src.pads?.[i];
         if (!s) return pad;
@@ -181,7 +182,10 @@ export function normalizeProject(raw) {
       if (!bank || !Number.isFinite(n.step) || n.step < 0 || n.step >= length) return [];
       const [lo, hi] = bank.kind === 'drum' ? [0, 15] : [0, 127];
       if (!Number.isInteger(n.key) || n.key < lo || n.key > hi) return [];
-      return [{ step: n.step, bank: n.bank, key: n.key, vel: num(n.vel, 0.05, 1, 0.9), len: num(n.len, 0.1, 64, 1) }];
+      const note = { step: n.step, bank: n.bank, key: n.key, vel: num(n.vel, 0.05, 1, 0.9), len: num(n.len, 0.1, 64, 1) };
+      // Drum hits can carry their own pitch offset (from 16 pitches mode).
+      const tune = Math.round(num(n.tune, -24, 24, 0));
+      return [bank.kind === 'drum' && tune ? { ...note, tune } : note];
     });
     return { name: str(src.name, pat.name, 24), length, notes };
   });

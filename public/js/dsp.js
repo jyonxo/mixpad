@@ -287,6 +287,7 @@ const env = (t, len, a, d, s, r) => {
 function stack(sr, f, {
   len = 1.5, voices = [0], wave = saw, sub = 0, a = 0.005, d = 0.3, s = 0.6, r = 0.15,
   cutoff = 3000, envAmount = 0, envTime = 0.2, q = 0.8, drive = 0, vibrato = 0, noise = 0,
+  wobble = 0, wobbleRate = 5,
 }) {
   const phs = voices.map(() => phasor(sr)), subPh = phasor(sr);
   const lp = svf(sr, 'low', q), n = rng(111);
@@ -302,7 +303,8 @@ function stack(sr, f, {
     x /= Math.sqrt(voices.length);
     if (sub) x += sin(subPh(f / 2)) * sub;
     if (noise) x += n() * noise;
-    x = lp(x, cutoff + envAmount * decay(t, envTime));
+    const lfo = wobble ? 1 + wobble * Math.sin(TAU * wobbleRate * t) : 1;
+    x = lp(x, (cutoff + envAmount * decay(t, envTime)) * lfo);
     if (drive) x = sat(x, drive);
     return x * env(t, len, a, d, s, r);
   });
@@ -332,7 +334,7 @@ function fm(sr, f, { len = 2, ratio = 1, index = 2, indexDecay = 0.4, tau = 0.8,
 }
 
 /** Karplus-Strong plucked string with fractional delay so it stays in tune. */
-function pluckString(sr, f, { len = 2, damp = 0.996, bright = 0.5, seed = 131 }) {
+function pluckString(sr, f, { len = 2, damp = 0.996, bright = 0.5, seed = 131, drive = 0, buzz = 0 }) {
   const period = sr / f - 0.5;
   const size = Math.ceil(period) + 2;
   const line = new Float32Array(size), n = rng(seed);
@@ -347,7 +349,10 @@ function pluckString(sr, f, { len = 2, damp = 0.996, bright = 0.5, seed = 131 })
     line[w] = (out + last) * 0.5 * damp;
     last = out;
     w = (w + 1) % size;
-    return out * Math.min(1, (len - t) / 0.1);
+    let x = out;
+    if (buzz) x += Math.max(0, out) ** 2 * buzz * Math.sin(TAU * f * 6 * t);
+    if (drive) x = sat(x * 3, drive);
+    return x * Math.min(1, (len - t) / 0.1);
   });
 }
 
@@ -374,6 +379,35 @@ export const INSTRUMENTS = {
   'warm-pad': { name: 'Warm Pad', group: 'Pads', make: (sr, f) => stack(sr, f, { len: 3, voices: [-9, 9, 1200], wave: tri, sub: 0.3, cutoff: 1800, a: 0.4, s: 0.85, r: 0.8 }) },
   choir: { name: 'Choir', group: 'Pads', make: (sr, f) => stack(sr, f, { len: 3, voices: [-11, 0, 11], cutoff: 1100, q: 2.5, noise: 0.05, a: 0.3, s: 0.9, r: 0.7, vibrato: 0.008 }) },
   flute: { name: 'Flute', group: 'Pads', make: (sr, f) => stack(sr, f, { len: 2, wave: tri, cutoff: Math.min(f * 3, 9000), noise: 0.06, a: 0.08, s: 0.85, vibrato: 0.007 }) },
+  'reese-bass': { name: 'Reese Bass', group: 'Bass', make: (sr, f) => stack(sr, f, { len: 2, voices: [-22, 0, 22], sub: 0.5, cutoff: 900, a: 0.01, s: 0.85 }) },
+  'wobble-bass': { name: 'Wobble Bass', group: 'Bass', make: (sr, f) => stack(sr, f, { len: 2, voices: [-8, 8], sub: 0.6, cutoff: 700, q: 4, wobble: 0.85, wobbleRate: 4, drive: 1.8, s: 0.9 }) },
+  'fm-bass': { name: 'FM Bass', group: 'Bass', make: (sr, f) => fm(sr, f, { len: 1.4, ratio: 1, index: 4, indexDecay: 0.12, tau: 0.6 }) },
+  'finger-bass': { name: 'Finger Bass', group: 'Bass', make: (sr, f) => pluckString(sr, f, { len: 1.6, damp: 0.995, bright: 0.15, seed: 134 }) },
+  harpsichord: { name: 'Harpsichord', group: 'Keys', make: (sr, f) => pluckString(sr, f, { len: 1.8, damp: 0.996, bright: 0.95, seed: 135 }) },
+  'rock-organ': { name: 'Rock Organ', group: 'Keys', make: (sr, f) => additive(sr, f, { len: 2, a: 0.004, r: 0.05, vibrato: 0.007, click: 0.3, partials: [[1, 1, 99], [1.5, 0.6, 99], [2, 0.8, 99], [3, 0.6, 99], [4, 0.5, 99], [6, 0.35, 99], [8, 0.3, 99]] }) },
+  accordion: { name: 'Accordion', group: 'Keys', make: (sr, f) => stack(sr, f, { len: 2, wave: (p, dt) => square(p, dt, 0.35), voices: [-9, 0, 9], cutoff: 3500, a: 0.05, s: 0.9 }) },
+  'music-box': { name: 'Music Box', group: 'Keys', make: (sr, f) => additive(sr, f, { len: 2, click: 0.15, partials: [[2, 1, 0.8], [5.4, 0.3, 0.25], [8.9, 0.12, 0.1]] }) },
+  'poly-synth': { name: '80s Poly', group: 'Synth', make: (sr, f) => stack(sr, f, { len: 2, voices: [-12, 0, 12, 1200], cutoff: 1500, envAmount: 3000, envTime: 0.5, a: 0.01, s: 0.65, r: 0.3 }) },
+  'pwm-lead': { name: 'Hollow Lead', group: 'Synth', make: (sr, f) => stack(sr, f, { wave: (p, dt) => square(p, dt, 0.12), voices: [-6, 6], cutoff: 7000, s: 0.7, vibrato: 0.006 }) },
+  screech: { name: 'Screech Lead', group: 'Synth', make: (sr, f) => stack(sr, f, { voices: [-5, 5], cutoff: 1200, envAmount: 4000, envTime: 0.4, q: 6, drive: 3, s: 0.8 }) },
+  'muted-guitar': { name: 'Muted Guitar', group: 'Guitar', make: (sr, f) => pluckString(sr, f, { len: 0.7, damp: 0.96, bright: 0.4, seed: 136 }) },
+  'nylon-guitar': { name: 'Nylon Guitar', group: 'Guitar', make: (sr, f) => pluckString(sr, f, { len: 2, damp: 0.996, bright: 0.12, seed: 137 }) },
+  'rock-guitar': { name: 'Overdrive Guitar', group: 'Guitar', make: (sr, f) => pluckString(sr, f, { len: 2.5, damp: 0.999, bright: 0.8, drive: 5, seed: 138 }) },
+  banjo: { name: 'Banjo', group: 'Pluck', make: (sr, f) => pluckString(sr, f, { len: 1, damp: 0.985, bright: 1, seed: 139 }) },
+  sitar: { name: 'Sitar', group: 'Pluck', make: (sr, f) => pluckString(sr, f, { len: 2.5, damp: 0.998, bright: 0.9, buzz: 1.5, seed: 140 }) },
+  koto: { name: 'Koto', group: 'Pluck', make: (sr, f) => pluckString(sr, f, { len: 1.8, damp: 0.994, bright: 0.75, seed: 141 }) },
+  kalimba: { name: 'Kalimba', group: 'Mallet', make: (sr, f) => additive(sr, f, { len: 1.4, click: 0.3, partials: [[1, 1, 0.45], [5.9, 0.25, 0.08], [2.01, 0.1, 0.2]] }) },
+  xylophone: { name: 'Xylophone', group: 'Mallet', make: (sr, f) => additive(sr, f, { len: 0.8, click: 0.5, partials: [[1, 1, 0.14], [3, 0.5, 0.06], [6.2, 0.2, 0.03]] }) },
+  glockenspiel: { name: 'Glockenspiel', group: 'Mallet', make: (sr, f) => additive(sr, f, { len: 2, click: 0.2, partials: [[2, 1, 0.9], [5.51, 0.4, 0.35], [10.8, 0.2, 0.1]] }) },
+  'steel-drum': { name: 'Steel Drum', group: 'Mallet', make: (sr, f) => fm(sr, f, { len: 1.4, ratio: 2, index: 1.8, indexDecay: 0.25, tau: 0.4 }) },
+  tubular: { name: 'Tubular Bells', group: 'Mallet', make: (sr, f) => fm(sr, f, { len: 3, ratio: 1.41, index: 2.5, indexDecay: 1.5, tau: 1.1 }) },
+  trumpet: { name: 'Trumpet', group: 'Winds', make: (sr, f) => stack(sr, f, { len: 2, cutoff: 1800, envAmount: 2500, envTime: 0.15, q: 1.6, a: 0.035, s: 0.85, vibrato: 0.007 }) },
+  sax: { name: 'Saxophone', group: 'Winds', make: (sr, f) => stack(sr, f, { len: 2, cutoff: 1500, q: 3, noise: 0.08, drive: 1.6, a: 0.05, s: 0.85, vibrato: 0.01 }) },
+  clarinet: { name: 'Clarinet', group: 'Winds', make: (sr, f) => stack(sr, f, { len: 2, wave: (p, dt) => square(p, dt), cutoff: Math.min(f * 5, 8000), a: 0.05, s: 0.9, vibrato: 0.004 }) },
+  'pan-flute': { name: 'Pan Flute', group: 'Winds', make: (sr, f) => stack(sr, f, { len: 2, wave: tri, cutoff: Math.min(f * 2.5, 8000), noise: 0.18, a: 0.07, s: 0.75, vibrato: 0.009 }) },
+  harmonica: { name: 'Harmonica', group: 'Winds', make: (sr, f) => stack(sr, f, { len: 2, wave: (p, dt) => square(p, dt, 0.3), voices: [-7, 7], cutoff: 2600, q: 2, a: 0.04, s: 0.9, vibrato: 0.012 }) },
+  violin: { name: 'Violin', group: 'Strings', make: (sr, f) => stack(sr, f, { len: 2.5, voices: [-4, 4], cutoff: 3800, q: 1.4, noise: 0.03, a: 0.12, s: 0.9, r: 0.25, vibrato: 0.011 }) },
+  cello: { name: 'Cello', group: 'Strings', make: (sr, f) => stack(sr, f, { len: 2.5, voices: [-5, 5], sub: 0.3, cutoff: 1500, q: 1.6, a: 0.15, s: 0.9, r: 0.3, vibrato: 0.008 }) },
 };
 
 export function synthNote(instrument, midi, sr) {

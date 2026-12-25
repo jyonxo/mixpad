@@ -79,9 +79,9 @@ export function createTransport({ getGraph, getProject, onStop, onRecorded }) {
     for (const r of repeats.values()) {
       if (r.next < now - 0.2 || r.next > now + 2) r.next = now + 0.02;
       while (r.next < now + AHEAD) {
-        const sound = resolve(project, r.bank, r.key, 44100);
+        const sound = resolve(project, r.bank, r.key, 44100, r.tune);
         if (sound) startVoice(graph, project, sound, { when: r.next, vel: r.vel, hold: sound.settings.mode === 'oneshot' ? undefined : r.interval * 0.8 });
-        if (t.playing && t.recording) record(r.bank, r.key, r.vel, r.interval / stepSeconds(project.tempo), r.next);
+        if (t.playing && t.recording) record(r.bank, r.key, r.vel, r.interval / stepSeconds(project.tempo), r.next, r.tune);
         r.next += r.interval;
       }
     }
@@ -101,7 +101,7 @@ export function createTransport({ getGraph, getProject, onStop, onRecorded }) {
   }
 
   /** Write a live hit into the playing pattern. Returns the note. */
-  function record(bank, key, vel, len, at) {
+  function record(bank, key, vel, len, at, tune = 0) {
     const graph = getGraph();
     const project = getProject();
     const latency = graph.ctx.outputLatency || graph.ctx.baseLatency || 0;
@@ -111,7 +111,8 @@ export function createTransport({ getGraph, getProject, onStop, onRecorded }) {
     const pos = positionAt(time) ?? { pattern: t.pattern, step: 0 };
     const pattern = project.patterns[pos.pattern];
     const step = quantizeStep(Math.max(0, pos.step), t.quantize, pattern.length);
-    const note = addRecorded(pattern, { step, bank, key, vel, len: Math.max(0.25, Math.min(len ?? 1, pattern.length)) });
+    const hit = { step, bank, key, vel, len: Math.max(0.25, Math.min(len ?? 1, pattern.length)) };
+    const note = addRecorded(pattern, tune ? { ...hit, tune } : hit);
     // If that step has not been scheduled yet, don't play it a second time now.
     const ahead = (Math.floor(step) - t.step + pattern.length) % pattern.length;
     if (pos.pattern === t.pattern && ahead <= 2) skip.add(note);
@@ -158,7 +159,7 @@ export function createTransport({ getGraph, getProject, onStop, onRecorded }) {
     else { t.pattern = index; t.queued = null; }
   };
 
-  t.startRepeat = (id, bank, key, vel, division) => {
+  t.startRepeat = (id, bank, key, vel, division, tune = 0) => {
     const graph = getGraph();
     const interval = division * stepSeconds(getProject().tempo);
     let next = graph.ctx.currentTime + 0.005;
@@ -167,7 +168,7 @@ export function createTransport({ getGraph, getProject, onStop, onRecorded }) {
       const n = Math.ceil((next - grid.time) / interval);
       next = grid.time + n * interval;
     }
-    repeats.set(id, { bank, key, vel, next, interval });
+    repeats.set(id, { bank, key, vel, next, interval, tune });
     ticking();
     tick();
   };

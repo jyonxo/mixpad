@@ -134,6 +134,16 @@ test('imported files are rejected or cleaned', () => {
   assert.deepEqual(p.patterns[0].notes, [{ step: 1, bank: 'drums', key: 0, vel: 1, len: 1 }]);
 });
 
+test('drum pitch offsets survive a save; melodic notes ignore them', () => {
+  const p = createProject();
+  p.banks[0].transpose = -3;
+  p.patterns[0].notes.push({ step: 0, bank: 'drums', key: 1, vel: 1, len: 1, tune: 7 });
+  p.patterns[0].notes.push({ step: 0, bank: 'bass', key: 40, vel: 1, len: 1, tune: 7 });
+  const back = normalizeProject(JSON.parse(JSON.stringify(p)));
+  assert.equal(back.banks[0].transpose, -3);
+  assert.deepEqual(back.patterns[0].notes.map((n) => n.tune), [7, undefined]);
+});
+
 test('WAV and base64 round trip', () => {
   const data = Float32Array.from([0, 0.5, -0.5, 1, -1]);
   const wav = encodeWav([data], 44100);

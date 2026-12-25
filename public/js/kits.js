@@ -59,7 +59,7 @@ const melodic = (id, name, color, instrument, octave, extra = {}) => ({
   id, name, color, kind: 'melodic', instrument, octave, root: 0, scale: 'minor',
   settings: { ...PAD_DEFAULTS, mode: 'gate', ...extra },
 });
-const drum = (id, name, color, list) => ({ id, name, color, kind: 'drum', pads: list.map(drumPad) });
+const drum = (id, name, color, list) => ({ id, name, color, kind: 'drum', transpose: 0, pads: list.map(drumPad) });
 
 export function defaultBanks() {
   return [
@@ -70,6 +70,9 @@ export function defaultBanks() {
     melodic('keys', 'Keys', '#2ec5ff', 'epiano', 4, { reverb: 0.15, release: 0.25 }),
     melodic('lead', 'Lead', '#7c7cff', 'super-lead', 4, { gain: 0.6, delay: 0.2 }),
     melodic('pads', 'Pads', '#c77dff', 'strings', 3, { gain: 0.6, reverb: 0.35, attack: 0.05, release: 0.5 }),
+    melodic('guitar', 'Guitar', '#e0a458', 'nylon-guitar', 3, { reverb: 0.12, release: 0.3 }),
+    melodic('mallets', 'Mallets', '#5eead4', 'kalimba', 4, { mode: 'oneshot', reverb: 0.2 }),
+    melodic('winds', 'Winds', '#a3e635', 'trumpet', 4, { gain: 0.65, reverb: 0.2, release: 0.15 }),
     drum('fx', 'FX', '#ff6ad5', FX),
     drum('user', 'My Sounds', '#9aa8c7', Array.from({ length: 16 }, (_, i) => [null, `Empty ${i + 1}`])),
   ];

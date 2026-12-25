@@ -14,15 +14,15 @@ There is no build step: `public/` is served as static assets (see `wrangler.json
 
 ## What's in it
 
-- **Pads:** 9 banks of 16 (Drums, 808, Percussion, Bass, Keys, Lead, Pads, FX, My Sounds), note repeat, tap-position velocity, choke groups.
-- **Instruments:** 22 instruments playable in 8 scales, any root and octave, plus 58 drum, percussion and effect sounds. All are generated in code.
+- **Pads:** 12 banks of 16 (Drums, 808, Percussion, Bass, Keys, Lead, Pads, Guitar, Mallets, Winds, FX, My Sounds), octave up/down, kit pitch, a 16 pitches mode, note repeat, tap-position velocity, choke groups.
+- **Instruments:** 51 instruments playable in 8 scales, any root and octave, plus 58 drum, percussion and effect sounds. All are generated in code.
 - **Sound shaping:** pitch, fine tune, filter frequency and resonance, volume, pan, attack, release, trim, reverse, reverb and echo.
 - **Sequencing:** patterns A–H of 1–4 bars, live recording with count-in and quantize, step grid, swing, metronome, song chaining, undo and redo.
 - **Import and export:** project files (including your samples), WAV, MIDI, audio files and microphone recording into pads.
 - **Visuals:** live scope and spectrum, waveform on each pad, trim editor with playhead, colour per instrument.
 - **Extras:** performance filter pad, solo and mute from the step grid or the mixer (whole instruments or single drum sounds), USB MIDI controllers (where the browser supports Web MIDI), autosave on the device.
 
-Keys: `ZXCV` `ASDF` `QWER` `1234` play pads, `Space` play/stop, `Shift+R` record, `Ctrl/Cmd+Z` undo.
+Keys: `ZXCV` `ASDF` `QWER` `1234` play pads, `Space` play/stop, `Shift+R` record, `-`/`=` pitch down/up, `Ctrl/Cmd+Z` undo.
 
 ## iOS behaviour
 

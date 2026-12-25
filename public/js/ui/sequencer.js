@@ -95,6 +95,7 @@ export function createSequencer(app) {
           onclick: () => toggle(bank.id, key, step),
         });
         if (note) cell.style.setProperty('--v', (0.25 + note.vel * 0.75).toFixed(2));
+        if (note?.tune) cell.textContent = `${note.tune > 0 ? '+' : ''}${note.tune}`;
         pressed(cell, Boolean(note));
         cells[i].push(cell);
         row.append(cell);

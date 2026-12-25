@@ -18,6 +18,8 @@ import { saveProject, loadProject, listProjects, loadSample, newId } from './sto
 // Pad 0 is bottom left, matching the keyboard rows.
 const KEYS = ['z', 'x', 'c', 'v', 'a', 's', 'd', 'f', 'q', 'w', 'e', 'r', '1', '2', '3', '4'];
 const CODES = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyQ', 'KeyW', 'KeyE', 'KeyR', 'Digit1', 'Digit2', 'Digit3', 'Digit4'];
+const LEVELS_ROOT = 4; // the pad that plays the sound at its own pitch
+const signed = (n) => `${n > 0 ? '+' : ''}${n}`;
 const VISUAL_ORDER = [12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3];
 
 let graph = null;
@@ -36,10 +38,12 @@ const app = {
   projectId: null,
   bankIndex: 0,
   selected: 0,
+  levels: false, // "16 pitches": every pad plays the selected drum sound
   bank: () => app.project.banks[app.bankIndex],
   graph: () => graph,
   context: () => session.ctx,
-  keyFor: (pad) => (app.bank().kind === 'melodic' ? padNote(app.bank(), pad) : pad),
+  keyFor: (pad) => (app.bank().kind === 'melodic' ? padNote(app.bank(), pad) : app.levels ? app.selected : pad),
+  tuneFor: (pad) => (app.levels ? pad - LEVELS_ROOT : 0),
   selectedVoice: () => ({ bank: app.bank().id, key: app.keyFor(app.selected) }),
 };
 
@@ -156,6 +160,7 @@ app.open = async (project, id) => {
   transport.stop();
   background.stop();
   app.project = normalizeProject(project);
+  app.levels = false;
   app.projectId = id;
   await Promise.all(usedSamples(app.project).filter((s) => !userSamples.has(s)).map(async (s) => {
     const sample = await loadSample(s).catch(() => null);
@@ -180,12 +185,12 @@ function flash(index) {
 }
 
 /** Play any voice immediately (pads, keyboard, MIDI, grid preview). */
-app.playVoice = (bankId, key, vel = 0.9) => {
+app.playVoice = (bankId, key, vel = 0.9, tune = 0) => {
   session.unlock();
-  const sound = resolve(app.project, bankId, key);
+  const sound = resolve(app.project, bankId, key, 44100, tune);
   if (!sound || !graph) return null;
   const mode = sound.settings.mode;
-  const id = `${bankId}:${key}`;
+  const id = `${bankId}:${key}:${tune}`;
   if (mode === 'loop' && loops.has(id)) {
     loops.get(id).stop();
     loops.delete(id);
@@ -203,20 +208,23 @@ function press(id, index, vel) {
   if (held.has(id)) return;
   const bank = app.bank();
   const key = app.keyFor(index);
-  select(index);
+  const tune = app.tuneFor(index);
+  // In 16 pitches mode the pads are one sound, so the selection stays put.
+  if (!app.levels) select(index);
   if ($('#selectBtn').getAttribute('aria-pressed') === 'true') return;
   session.unlock();
   flash(index);
 
   if ($('#repeatBtn').getAttribute('aria-pressed') === 'true' && graph) {
-    transport.startRepeat(id, bank.id, key, vel, Number($('#repeatRate').value));
+    transport.startRepeat(id, bank.id, key, vel, Number($('#repeatRate').value), tune);
     held.set(id, { repeat: true });
     return;
   }
-  const voice = app.playVoice(bank.id, key, vel);
+  const voice = app.playVoice(bank.id, key, vel, tune);
   if (voice) lastVoice = voice;
-  padEls[index].classList.toggle('looping', loops.has(`${bank.id}:${key}`));
-  const note = transport.playing && transport.recording && voice ? transport.record(bank.id, key, vel) : null;
+  padEls[index].classList.toggle('looping', loops.has(`${bank.id}:${key}:${tune}`));
+  const note = transport.playing && transport.recording && voice
+    ? transport.record(bank.id, key, vel, undefined, undefined, tune) : null;
   const mode = voice && resolve(app.project, bank.id, key).settings.mode;
   held.set(id, { voice, note, mode, startedAt: graph?.ctx.currentTime ?? 0 });
 }
@@ -263,11 +271,12 @@ app.renderPads = () => {
   document.documentElement.style.setProperty('--bank', bank.color);
   const nodes = VISUAL_ORDER.map((i) => {
     const key = app.keyFor(i);
-    const sound = resolve(app.project, bank.id, key);
-    const name = bank.kind === 'melodic' ? noteName(key) : bank.pads[i].name;
+    const tune = app.tuneFor(i);
+    const sound = resolve(app.project, bank.id, key, 44100, tune);
+    const name = bank.kind === 'melodic' ? noteName(key) : app.levels ? `${signed(tune)} st` : bank.pads[i].name;
     const canvas = el('canvas');
     const pad = el('button', {
-      class: `pad${i === app.selected ? ' selected' : ''}${sound ? '' : ' empty'}${loops.has(`${bank.id}:${key}`) ? ' looping' : ''}`,
+      class: `pad${i === (app.levels ? LEVELS_ROOT : app.selected) ? ' selected' : ''}${sound ? '' : ' empty'}${loops.has(`${bank.id}:${key}:${tune}`) ? ' looping' : ''}`,
       style: `--c:${bank.color}`,
       'aria-label': `Pad ${i + 1}: ${name}`,
     }, canvas, el('kbd', { textContent: KEYS[i].toUpperCase() }), el('b', { textContent: name }));
@@ -292,7 +301,43 @@ app.renderPads = () => {
   $('#pads').replaceChildren(...nodes.map((n) => n.pad));
   thumbs = nodes.map((n) => ({ ...n, color: bank.color }));
   requestAnimationFrame(drawThumbs);
+  renderPitchBar();
 };
+
+function renderPitchBar() {
+  const bank = app.bank();
+  const melodic = bank.kind === 'melodic';
+  $('#pitchLabel').textContent = melodic
+    ? `Octave ${bank.octave} · ${noteName(app.keyFor(0))} to ${noteName(app.keyFor(15))}`
+    : app.levels ? `${bank.pads[app.selected].name} · 16 pitches${bank.transpose ? ` (${signed(bank.transpose)})` : ''}`
+      : `Kit pitch ${signed(bank.transpose)} st`;
+  $('#pitchDown').disabled = melodic ? bank.octave <= 0 : bank.transpose <= -24;
+  $('#pitchUp').disabled = melodic ? bank.octave >= 6 : bank.transpose >= 24;
+  $('#levelsBtn').hidden = melodic;
+  pressed($('#levelsBtn'), app.levels);
+}
+
+/** Melodic banks move by octaves, drum kits by semitones. */
+function shiftPitch(direction) {
+  const bank = app.bank();
+  const [prop, lo, hi] = bank.kind === 'melodic' ? ['octave', 0, 6] : ['transpose', -24, 24];
+  const next = clamp(bank[prop] + direction, lo, hi);
+  if (next === bank[prop]) return;
+  releaseAll();
+  app.checkpoint();
+  bank[prop] = next;
+  app.changed();
+  app.refresh();
+  soundPanel.render();
+}
+$('#pitchDown').addEventListener('click', () => shiftPitch(-1));
+$('#pitchUp').addEventListener('click', () => shiftPitch(1));
+$('#levelsBtn').addEventListener('click', () => {
+  releaseAll();
+  if (!app.levels && !resolve(app.project, app.bank().id, app.selected)) return toast('Pick a pad with a sound first.');
+  app.levels = !app.levels;
+  app.refresh();
+});
 
 let thumbs = [];
 function drawThumbs() {
@@ -316,6 +361,7 @@ function renderBanks() {
       textContent: bank.name, style: `--c:${bank.color}`,
       onclick: () => {
         releaseAll();
+        app.levels = false;
         app.bankIndex = i;
         lastColor = bank.color;
         lastVoice = null;
@@ -328,6 +374,8 @@ function renderBanks() {
     pressed(button, i === app.bankIndex);
     return button;
   }));
+  // There are more banks than fit on a phone; keep the chosen one on screen.
+  $('#banks').children[app.bankIndex].scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 function syncTransport() {
@@ -470,6 +518,8 @@ window.addEventListener('keydown', (e) => {
   }
   // R is a pad key, so record lives on Shift+R and Enter.
   if (e.code === 'KeyR' && e.shiftKey) return $('#recBtn').click();
+  if (e.code === 'Minus') return shiftPitch(-1);
+  if (e.code === 'Equal') return shiftPitch(1);
   const index = CODES.indexOf(e.code);
   if (index >= 0) press(e.code, index, 0.9);
 });
@@ -526,7 +576,9 @@ function frame() {
       const bank = app.bank();
       for (const n of app.project.patterns[position.pattern].notes) {
         if (Math.floor(n.step) !== step || n.bank !== bank.id) continue;
-        for (let i = 0; i < 16; i++) if (app.keyFor(i) === n.key) flash(i);
+        for (let i = 0; i < 16; i++) {
+          if (app.keyFor(i) === n.key && app.tuneFor(i) === (app.levels ? n.tune ?? 0 : 0)) flash(i);
+        }
       }
       $('#position').textContent = `${'ABCDEFGH'[position.pattern]} · ${Math.floor(step / 16) + 1}.${Math.floor((step % 16) / 4) + 1}`;
     } else {

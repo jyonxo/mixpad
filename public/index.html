@@ -49,6 +49,12 @@
   <main>
     <section class="deck" aria-label="Pads">
       <nav id="banks" class="banks" aria-label="Instrument banks"></nav>
+      <div class="pitch-bar" role="group" aria-label="Pad pitch">
+        <button class="chip" id="pitchDown" aria-label="Pitch down">▼ Down</button>
+        <span id="pitchLabel" aria-live="polite"></span>
+        <button class="chip" id="pitchUp" aria-label="Pitch up">▲ Up</button>
+        <button class="chip" id="levelsBtn" aria-pressed="false" title="Play the selected sound at 16 different pitches">16 pitches</button>
+      </div>
       <div class="pads-area"><div id="pads" class="pads"></div></div>
       <div class="pad-tools">
         <button class="chip" id="repeatBtn" aria-pressed="false">Note repeat</button>
@@ -148,7 +154,7 @@
     <div class="row"><button class="chip" data-act="midi-in">Connect MIDI controller</button></div>
     <h3>Tips</h3>
     <ul class="tips">
-      <li>Keys <kbd>Z X C V</kbd> <kbd>A S D F</kbd> <kbd>Q W E R</kbd> <kbd>1 2 3 4</kbd> play the pads, <kbd>Space</kbd> plays, <kbd>Shift</kbd>+<kbd>R</kbd> records.</li>
+      <li>Keys <kbd>Z X C V</kbd> <kbd>A S D F</kbd> <kbd>Q W E R</kbd> <kbd>1 2 3 4</kbd> play the pads, <kbd>Space</kbd> plays, <kbd>Shift</kbd>+<kbd>R</kbd> records, <kbd>-</kbd> and <kbd>=</kbd> move the pitch.</li>
       <li>On iPhone or iPad, <b>Share → Add to Home Screen</b> for a full-screen app that works offline.</li>
       <li>To keep music going with the screen locked, start <b>Lock play</b> before locking.</li>
       <li>Export a project file now and then. Browsers can clear saved data.</li>
