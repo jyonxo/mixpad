@@ -63,7 +63,9 @@ export function createSequencer(app) {
     const pages = p.length / size;
     page = Math.min(page, pages - 1);
     $('#pages').replaceChildren(...(pages > 1 ? Array.from({ length: pages }, (_, i) => {
-      const button = el('button', { textContent: `${i + 1}`, 'aria-label': `Steps ${i * size + 1} to ${(i + 1) * size}`, onclick: () => { page = i; renderGrid(); } });
+      // A page is a whole bar, or half of one on small screens.
+      const name = size === 16 ? `Bar ${i + 1}` : `${Math.floor(i / 2) + 1}${i % 2 ? 'b' : 'a'}`;
+      const button = el('button', { textContent: name, 'aria-label': `Steps ${i * size + 1} to ${(i + 1) * size}`, onclick: () => { page = i; renderGrid(); } });
       pressed(button, i === page);
       return button;
     }) : []));
@@ -104,7 +106,17 @@ export function createSequencer(app) {
       group = bank.id;
       return [heading(bank), row];
     });
-    $('#grid').replaceChildren(...rows);
+    // Beat ruler: shows which bar and beat is playing, even when scrolled down.
+    const bar = Math.floor((page * size) / 16) + 1;
+    const ruler = el('div', { class: 'ruler' }, el('span', { textContent: `Bar ${bar} of ${p.length / 16}` }));
+    for (let i = 0; i < size; i++) {
+      const step = page * size + i;
+      const tick = el('i', { class: step % 4 === 0 ? 'beat' : '', textContent: step % 4 === 0 ? `${((step % 16) / 4) + 1}` : '·' });
+      cells[i].push(tick);
+      ruler.append(tick);
+    }
+    $('#grid').replaceChildren(ruler, ...rows);
+    lastColumn = null; // the new cells pick up the playhead on the next frame
   }
 
   function toggle(bank, key, step) {
@@ -164,6 +176,8 @@ export function createSequencer(app) {
       renderGrid();
     }
     const column = here ? cells[step % perPage()] : null;
+    const playingPage = here ? Math.floor(step / perPage()) : null;
+    [...$('#pages').children].forEach((b, i) => b.classList.toggle('playing', i === playingPage));
     if (column !== lastColumn) {
       lastColumn?.forEach((c) => c.classList.remove('now'));
       column?.forEach((c) => c.classList.add('now'));

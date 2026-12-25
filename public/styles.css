@@ -123,9 +123,9 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360p
 .patterns button.has::after { content: ""; position: absolute; bottom: 4px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--go); }
 .patterns button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
 .patterns button.queued { border: 2px dashed var(--go); }
-.pages button { min-width: 34px; min-height: 32px; border-radius: 8px; background: var(--panel-2); margin-left: 4px; font-size: 12px; }
-.pages button.playing { box-shadow: inset 0 -3px 0 var(--go); }
-.track { display: grid; grid-template-columns: 138px repeat(16, minmax(0, 1fr)); gap: 3px; margin-bottom: 3px; }
+.pages button { padding: 0 8px; min-width: 34px; min-height: 32px; border-radius: 8px; background: var(--panel-2); margin-left: 4px; font-size: 12px; }
+.pages button.playing { background: var(--go); border-color: var(--go); color: #06140d; font-weight: 700; }
+.track, .ruler { display: grid; grid-template-columns: 138px repeat(16, minmax(0, 1fr)); gap: 3px; margin-bottom: 3px; }
 .name { display: flex; align-items: center; gap: 2px; min-width: 0; border-left: 3px solid var(--c); }
 .name span { flex: 1; min-width: 0; font-size: 11px; line-height: 30px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-left: 6px; }
 .name button, .group button { flex: none; border-radius: 5px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 700; }
@@ -137,11 +137,18 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360p
 .name button.mute[aria-pressed="true"], .group button.mute[aria-pressed="true"] { background: var(--rec); border-color: var(--rec); color: #fff; }
 .track.silent .cell, .track.silent .name span, .group.silent b { filter: grayscale(1); opacity: .35; }
 .track.selected .name span { font-weight: 700; background: var(--panel-2); }
+.ruler { position: sticky; top: -12px; z-index: 2; padding: 4px 0; background: var(--panel); }
+.ruler span { align-self: center; font-size: 11px; font-weight: 700; white-space: nowrap; padding-left: 6px; }
+.ruler i { min-width: 0; height: 22px; border-radius: 5px; font: 11px/22px system-ui, sans-serif; text-align: center; color: var(--muted); }
+.ruler i.beat { background: var(--panel-2); color: var(--text); font-weight: 700; }
+.ruler i.now { background: var(--go); color: #06140d; box-shadow: 0 0 10px var(--go); }
 .cell { height: 30px; border-radius: 5px; background: var(--panel-2); min-width: 0; touch-action: manipulation; }
 .cell.beat { background: #272d43; }
 .cell.on { background: var(--c); opacity: var(--v); }
 .cell.tail { background: color-mix(in srgb, var(--c) 35%, var(--panel-2)); }
-.cell.now { box-shadow: inset 0 0 0 2px #fff; }
+.cell.now { box-shadow: inset 0 0 0 2px #fff, 0 0 10px #ffffff80; }
+.cell.now:not(.on) { background: #56608c; }
+.cell.now.on { filter: brightness(1.45); opacity: 1; }
 
 /* ---------- sound ---------- */
 .sound-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
@@ -208,11 +215,12 @@ dialog::backdrop { background: #000a; }
   body:not([data-view="pads"]) .deck { display: none; }
   .pad-tools { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; scrollbar-width: none; }
   .pad-tools > * { flex: none; }
-  .track { grid-template-columns: 138px repeat(16, minmax(0, 1fr)); }
+  .track, .ruler { grid-template-columns: 138px repeat(16, minmax(0, 1fr)); }
   .cell, .name button { height: 34px; }
+  .ruler { top: -10px; }
 }
 @media (max-width: 520px) {
-  .track { grid-template-columns: 112px repeat(8, minmax(0, 1fr)); }
+  .track, .ruler { grid-template-columns: 112px repeat(8, minmax(0, 1fr)); }
   .name span { font-size: 10px; line-height: 34px; padding-left: 4px; }
   .row select { min-width: 0; padding: 0 4px; }
 }
@@ -255,7 +263,7 @@ dialog::backdrop { background: #000a; }
   .only-narrow { display: none; }
   .panel { border: 0; border-radius: 0; background: none; padding: 8px; }
   body[data-view="pads"] .panel[data-panel="seq"] { display: block; }
-  .track { grid-template-columns: 112px repeat(8, minmax(0, 1fr)); }
+  .track, .ruler { grid-template-columns: 112px repeat(8, minmax(0, 1fr)); }
   .cell, .name button { height: 30px; }
 }
 @media (prefers-reduced-motion: reduce) { .rec, .pad.looping { animation: none !important; } }

@@ -73,7 +73,20 @@ try {
     await page.waitForTimeout(1500);
     assert.ok(await started(page) > before + 8);
     assert.match(await page.textContent('#position'), /^A · /);
+    assert.equal(await page.locator('#grid .ruler i.now').count(), 1);
     await page.screenshot({ path: `${shots}/desktop.png` });
+    // A two-bar pattern highlights the bar that is playing and follows it.
+    await page.locator('#patterns button').nth(1).click();
+    await page.waitForSelector('#pages button.playing:has-text("Bar 1")');
+    await page.waitForSelector('#pages button.playing:has-text("Bar 2")', { timeout: 8000 });
+    assert.match(await page.textContent('#grid .ruler span'), /Bar 2 of 2/);
+    // The ruler is one row, lined up with the step columns below it.
+    const xs = (selector) => page.locator(selector).evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().x)));
+    assert.deepEqual(await xs('#grid .ruler i'), (await xs('#grid .track .cell')).slice(0, 16));
+    assert.ok((await page.locator('#grid .ruler').boundingBox()).height < 40);
+    await page.screenshot({ path: `${shots}/bar2.png` });
+    await page.locator('#patterns button').nth(0).click();
+    await page.waitForSelector('#patterns button:nth-child(1)[aria-pressed="true"]', { timeout: 8000 });
     await page.click('#playBtn');
     const stopped = await started(page);
     await page.waitForTimeout(500);
@@ -270,6 +283,8 @@ try {
         }
         await m.page.tap('[data-tab="seq"]');
         await m.page.tap('[aria-label="Solo Snare"]');
+        await m.page.tap('#playBtn');
+        await m.page.waitForSelector('#grid .ruler i.now');
         await m.page.screenshot({ path: `${shots}/${label}-solo.png` });
       }
       assert.deepEqual(m.errors, []);
