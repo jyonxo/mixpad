@@ -89,6 +89,36 @@ try {
     assert.equal(await count(), before);
   });
 
+  await step('solo and mute from the sequence grid change what is heard', async () => {
+    const level = () => page.evaluate(async () => {
+      const g = document.querySelector('#scope');
+      // Count lit pixels in the lower half of the spectrum display over a bar.
+      let total = 0;
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 90));
+        const { data } = g.getContext('2d').getImageData(0, g.height / 2, g.width, g.height / 2);
+        for (let a = 3; a < data.length; a += 4) if (data[a] > 0 && data[a] < 100) total += 1;
+      }
+      return total;
+    });
+    await page.click('#playBtn');
+    const all = await level();
+    for (const name of ['Drums', 'Bass']) await page.click(`[aria-label="Mute ${name}"]`);
+    await page.waitForTimeout(3000);
+    const none = await level();
+    assert.ok(none < all * 0.2, `muting everything left ${none} of ${all}`);
+    await page.locator('#grid ~ * .clear-solo, .row .clear-solo').first().click();
+    await page.click('[aria-label="Solo Kick"]');
+    assert.equal(await page.locator('#grid .track.silent').count(), await page.locator('#grid .track').count() - 1);
+    assert.ok(await level() > 0, 'a soloed kick should still be heard');
+    await page.screenshot({ path: `${shots}/solo.png` });
+    await page.click('[data-tab="fx"]');
+    await page.click('[data-tab="seq"]');
+    await page.click('.row .clear-solo');
+    assert.equal(await page.locator('#grid .silent').count(), 0);
+    await page.click('#playBtn');
+  });
+
   await step('live recording adds notes to an empty pattern', async () => {
     await page.locator('#patterns button').nth(2).click();
     await page.click('#recBtn');
@@ -208,6 +238,9 @@ try {
           await m.page.tap(`[data-tab="${tab}"]`);
           await m.page.screenshot({ path: `${shots}/${label}-${tab}.png` });
         }
+        await m.page.tap('[data-tab="seq"]');
+        await m.page.tap('[aria-label="Solo Snare"]');
+        await m.page.screenshot({ path: `${shots}/${label}-solo.png` });
       }
       assert.deepEqual(m.errors, []);
       await m.context.close();

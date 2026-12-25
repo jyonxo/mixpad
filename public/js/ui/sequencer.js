@@ -1,7 +1,7 @@
 // Step grid, pattern slots and song chain.
 import { $, el, pressed, toast } from './dom.js';
 import { noteName } from '../kits.js';
-import { toggleNote, setLength, PATTERN_NAMES } from '../project.js';
+import { toggleNote, setLength, isAudible, PATTERN_NAMES } from '../project.js';
 
 export function createSequencer(app) {
   let page = 0;
@@ -38,6 +38,25 @@ export function createSequencer(app) {
     }));
   }
 
+  function channelButton(list, id, text, label) {
+    const button = el('button', {
+      class: `${list === 'solos' ? 'solo' : 'mute'}`, textContent: text, 'aria-label': label,
+      onclick: () => app.toggleChannel(list, id),
+    });
+    pressed(button, app.project[list].includes(id));
+    return button;
+  }
+
+  /** Heading that solos or mutes a whole instrument. */
+  function heading(bank) {
+    const silent = app.project.mutes.includes(bank.id)
+      || (app.project.solos.length && !app.project.solos.some((id) => id.split(':')[0] === bank.id));
+    return el('div', { class: `group${silent ? ' silent' : ''}`, style: `--c:${bank.color}` },
+      el('b', { textContent: bank.name }),
+      channelButton('solos', bank.id, 'Solo', `Solo ${bank.name}`),
+      channelButton('mutes', bank.id, 'Mute', `Mute ${bank.name}`));
+  }
+
   function renderGrid() {
     const p = pattern();
     const size = perPage();
@@ -51,12 +70,20 @@ export function createSequencer(app) {
 
     cells = Array.from({ length: size }, () => []);
     const selected = app.selectedVoice();
-    const rows = voices().map(({ bank, key }) => {
+    let group = null;
+    const rows = voices().flatMap(({ bank, key }) => {
       const label = bank.kind === 'drum' ? bank.pads[key].name : `${bank.name} ${noteName(key)}`;
+      const name = el('div', { class: 'name' }, el('span', { textContent: label, onclick: () => app.playVoice(bank.id, key) }));
+      // Drum sounds are channels of their own; a melody's notes share one.
+      if (bank.kind === 'drum') {
+        name.append(
+          channelButton('solos', `${bank.id}:${key}`, 'S', `Solo ${label}`),
+          channelButton('mutes', `${bank.id}:${key}`, 'M', `Mute ${label}`));
+      }
       const row = el('div', {
-        class: `track${selected.bank === bank.id && selected.key === key ? ' selected' : ''}`,
+        class: `track${selected.bank === bank.id && selected.key === key ? ' selected' : ''}${isAudible(app.project, bank.id, key) ? '' : ' silent'}`,
         style: `--c:${bank.color}`,
-      }, el('span', { textContent: label, onclick: () => app.playVoice(bank.id, key) }));
+      }, name);
       const notes = p.notes.filter((n) => n.bank === bank.id && n.key === key);
       for (let i = 0; i < size; i++) {
         const step = page * size + i;
@@ -72,7 +99,9 @@ export function createSequencer(app) {
         cells[i].push(cell);
         row.append(cell);
       }
-      return row;
+      if (group === bank.id) return [row];
+      group = bank.id;
+      return [heading(bank), row];
     });
     $('#grid').replaceChildren(...rows);
   }

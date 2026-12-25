@@ -10,7 +10,7 @@ import { createAudioSession } from './audio-session.js';
 import { createTransport } from './transport.js';
 import { createBackgroundPlayer } from './background.js';
 import { padNote, noteName } from './kits.js';
-import { normalizeProject, usedSamples, clamp } from './project.js';
+import { normalizeProject, usedSamples, toggleChannel, clamp } from './project.js';
 import { stepSeconds } from './timing.js';
 import { demoProject } from './demo.js';
 import { saveProject, loadProject, listProjects, loadSample, newId } from './storage.js';
@@ -117,10 +117,39 @@ app.checkpoint = () => {
 function travel(from, to) {
   if (!from.length) return toast('Nothing to undo.');
   to.push(JSON.stringify(app.project));
-  app.project = JSON.parse(from.pop());
+  // Undo is for edits; it leaves what you are soloing and muting alone.
+  const { mutes, solos } = app.project;
+  app.project = { ...JSON.parse(from.pop()), mutes, solos };
   app.changed();
   renderAll();
 }
+
+function syncSolo() {
+  const { solos, mutes } = app.project;
+  const text = solos.length ? 'Solo on · clear' : 'Muted channels · clear';
+  document.querySelectorAll('.clear-solo').forEach((b) => {
+    b.hidden = !solos.length && !mutes.length;
+    b.textContent = text;
+  });
+}
+
+function channelsChanged() {
+  app.changed();
+  sequencer.render();
+  fxPanel.render();
+  syncSolo();
+}
+
+app.toggleChannel = (list, id) => {
+  toggleChannel(app.project, list, id);
+  channelsChanged();
+};
+
+document.querySelectorAll('.clear-solo').forEach((b) => b.addEventListener('click', () => {
+  app.project.solos = [];
+  app.project.mutes = [];
+  channelsChanged();
+}));
 
 app.open = async (project, id) => {
   await app.save();
@@ -326,6 +355,7 @@ function renderAll() {
   sequencer.render();
   sequencer.renderSong();
   fxPanel.render();
+  syncSolo();
 }
 
 // ---------------------------------------------------------------- transport UI

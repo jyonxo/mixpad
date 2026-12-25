@@ -43,7 +43,7 @@
 
   <div class="scope">
     <canvas id="scope" aria-hidden="true"></canvas>
-    <div class="scope-info"><span id="nowPlaying">Tap a pad to start</span><span id="position"></span></div>
+    <div class="scope-info"><span id="nowPlaying">Tap a pad to start</span><button class="clear-solo" hidden></button><span id="position"></span></div>
   </div>
 
   <main>
@@ -85,6 +85,7 @@
           <button class="chip" id="pasteBtn" disabled>Paste</button>
           <button class="chip" id="clearBtn">Clear</button>
           <button class="chip" id="clearRowBtn" title="Remove the selected pad from this pattern">Clear row</button>
+          <button class="chip primary clear-solo" hidden></button>
           <span class="spacer"></span>
           <span id="pages" class="pages"></span>
         </div>

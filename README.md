@@ -20,7 +20,7 @@ There is no build step: `public/` is served as static assets (see `wrangler.json
 - **Sequencing:** patterns A–H of 1–4 bars, live recording with count-in and quantize, step grid, swing, metronome, song chaining, undo and redo.
 - **Import and export:** project files (including your samples), WAV, MIDI, audio files and microphone recording into pads.
 - **Visuals:** live scope and spectrum, waveform on each pad, trim editor with playhead, colour per instrument.
-- **Extras:** performance filter pad, mixer with mute and solo, USB MIDI controllers (where the browser supports Web MIDI), autosave on the device.
+- **Extras:** performance filter pad, solo and mute from the step grid or the mixer (whole instruments or single drum sounds), USB MIDI controllers (where the browser supports Web MIDI), autosave on the device.
 
 Keys: `ZXCV` `ASDF` `QWER` `1234` play pads, `Space` play/stop, `Shift+R` record, `Ctrl/Cmd+Z` undo.
 

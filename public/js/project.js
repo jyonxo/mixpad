@@ -80,9 +80,26 @@ export function setLength(pattern, length) {
   pattern.length = length;
 }
 
-export function isAudible(project, bankId) {
-  if (project.solos.length) return project.solos.includes(bankId);
-  return !project.mutes.includes(bankId);
+/**
+ * `mutes` and `solos` hold channel ids: a bank id for a whole instrument, or
+ * "bank:pad" for a single drum sound.
+ */
+export function isAudible(project, bankId, key) {
+  const covers = (list) => list.includes(bankId) || list.includes(`${bankId}:${key}`);
+  if (covers(project.mutes)) return false;
+  return !project.solos.length || covers(project.solos);
+}
+
+/** Switching solo on lifts any mute covering the channel, and vice versa. */
+export function toggleChannel(project, list, id) {
+  if (project[list].includes(id)) {
+    project[list] = project[list].filter((x) => x !== id);
+    return;
+  }
+  project[list].push(id);
+  const other = list === 'solos' ? 'mutes' : 'solos';
+  const cleared = list === 'solos' ? [id, id.split(':')[0]] : [id];
+  project[other] = project[other].filter((x) => !cleared.includes(x));
 }
 
 const num = (v, lo, hi, fallback) => (Number.isFinite(v) ? clamp(v, lo, hi) : fallback);
@@ -171,7 +188,8 @@ export function normalizeProject(raw) {
 
   p.song = (Array.isArray(raw.song) ? raw.song : [])
     .filter((i) => Number.isInteger(i) && i >= 0 && i < PATTERN_SLOTS).slice(0, 128);
-  for (const key of ['mutes', 'solos']) p[key] = (Array.isArray(raw[key]) ? raw[key] : []).filter((id) => bankById.has(id));
+  const channels = new Set(p.banks.flatMap((b) => [b.id, ...(b.pads ?? []).map((_, i) => `${b.id}:${i}`)]));
+  for (const key of ['mutes', 'solos']) p[key] = (Array.isArray(raw[key]) ? raw[key] : []).filter((id) => channels.has(id));
   return p;
 }
 

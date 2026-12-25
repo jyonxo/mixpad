@@ -66,14 +66,7 @@ export function createFxPanel(app) {
       const toggle = (list, text) => {
         const button = el('button', {
           class: 'chip', textContent: text,
-          onclick: () => {
-            const ids = app.project[list];
-            const i = ids.indexOf(bank.id);
-            if (i >= 0) ids.splice(i, 1);
-            else ids.push(bank.id);
-            app.changed();
-            render();
-          },
+          onclick: () => app.toggleChannel(list, bank.id),
         });
         pressed(button, app.project[list].includes(bank.id));
         return button;

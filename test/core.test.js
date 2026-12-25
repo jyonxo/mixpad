@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { synthDrum, synthNote, DRUM_IDS, INSTRUMENTS, rootFor } from '../public/js/dsp.js';
 import { defaultBanks, padNote } from '../public/js/kits.js';
 import {
-  createProject, normalizeProject, toggleNote, setLength, quantizeStep, addRecorded, isAudible,
+  createProject, normalizeProject, toggleNote, setLength, quantizeStep, addRecorded, isAudible, toggleChannel,
 } from '../public/js/project.js';
 import { timeline, swungPosition, stepSeconds } from '../public/js/timing.js';
 import { encodeWav, decodeWav, toBase64, fromBase64 } from '../public/js/wav.js';
@@ -85,9 +85,23 @@ test('mute and solo', () => {
   const p = createProject();
   p.mutes = ['bass'];
   assert.equal(isAudible(p, 'bass'), false);
-  p.solos = ['bass'];
-  assert.equal(isAudible(p, 'bass'), true);
+  toggleChannel(p, 'solos', 'bass');
+  assert.equal(isAudible(p, 'bass'), true, 'solo lifts the mute');
   assert.equal(isAudible(p, 'drums'), false);
+
+  p.mutes = [];
+  p.solos = ['drums:0'];
+  assert.equal(isAudible(p, 'drums', 0), true);
+  assert.equal(isAudible(p, 'drums', 1), false);
+  p.solos = ['drums'];
+  p.mutes = ['drums:1'];
+  assert.equal(isAudible(p, 'drums', 0), true);
+  assert.equal(isAudible(p, 'drums', 1), false);
+  toggleChannel(p, 'solos', 'drums:1');
+  assert.equal(isAudible(p, 'drums', 1), true);
+  toggleChannel(p, 'mutes', 'drums:1');
+  assert.deepEqual([p.solos, p.mutes], [['drums'], ['drums:1']]);
+  assert.deepEqual(normalizeProject({ ...p, solos: ['drums:2', 'drums:99', 'nope'] }).solos, ['drums:2']);
 });
 
 test('a project survives a save and load round trip', () => {

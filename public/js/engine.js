@@ -106,7 +106,7 @@ export function createGraph(ctx, project) {
 
   const graph = {
     ctx, mix, perf, master, analyser, reverbIn, reverb, delayIn, delay, feedback,
-    bankGains: new Map(), chokes: new Map(), voices: new Set(), reverbSize: null,
+    channels: new Map(), chokes: new Map(), voices: new Set(), reverbSize: null,
   };
   updateGraph(graph, project);
   return graph;
@@ -121,16 +121,32 @@ export function updateGraph(graph, project) {
   }
   graph.delay.delayTime.setValueAtTime(Math.min(3.9, project.fx.delayDivision * stepSeconds(project.tempo)), now);
   graph.feedback.gain.setValueAtTime(project.fx.delayFeedback, now);
-  for (const bank of project.banks) bankGain(graph, project, bank.id).gain.setValueAtTime(isAudible(project, bank.id) ? 1 : 0, now);
+  for (const channel of graph.channels.values()) gate(graph, project, channel);
 }
 
-function bankGain(graph, project, bankId) {
-  if (!graph.bankGains.has(bankId)) {
-    const g = graph.ctx.createGain();
-    g.connect(graph.mix);
-    graph.bankGains.set(bankId, g);
+function gate(graph, project, { nodes, bankId, key }) {
+  const level = isAudible(project, bankId, key) ? 1 : 0;
+  for (const node of nodes) node.gain.setValueAtTime(level, graph.ctx.currentTime);
+}
+
+/**
+ * Mute and solo switches for one channel: the dry path and both effect sends,
+ * so silencing a channel also silences what it feeds into reverb and echo.
+ */
+function channelFor(graph, project, bank, key) {
+  // Melodic instruments are one channel; each drum pad is its own.
+  const id = bank.kind === 'drum' ? `${bank.id}:${key}` : bank.id;
+  if (!graph.channels.has(id)) {
+    const nodes = [graph.mix, graph.reverbIn, graph.delayIn].map((bus) => {
+      const node = graph.ctx.createGain();
+      node.connect(bus);
+      return node;
+    });
+    const channel = { nodes, bankId: bank.id, key: bank.kind === 'drum' ? key : undefined };
+    gate(graph, project, channel);
+    graph.channels.set(id, channel);
   }
-  return graph.bankGains.get(bankId);
+  return graph.channels.get(id);
 }
 
 /** Seconds of audio a sound plays for after trimming and pitching. */
@@ -178,10 +194,11 @@ export function startVoice(graph, project, sound, { when, vel = 1, hold, loop = 
   pan.pan.value = s.pan;
 
   src.connect(filter).connect(attack).connect(rel).connect(pan);
-  pan.connect(bankGain(graph, project, sound.bank.id));
+  const [dry, reverbGate, delayGate] = channelFor(graph, project, sound.bank, sound.key).nodes;
+  pan.connect(dry);
   const sends = [];
-  for (const [amount, bus] of [[s.reverb, graph.reverbIn], [s.delay, graph.delayIn]]) {
-    if (amount <= 0 || !isAudible(project, sound.bank.id)) continue;
+  for (const [amount, bus] of [[s.reverb, reverbGate], [s.delay, delayGate]]) {
+    if (amount <= 0) continue;
     const send = ctx.createGain();
     send.gain.value = amount;
     pan.connect(send).connect(bus);
