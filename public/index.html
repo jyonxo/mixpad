@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <title>MixPad</title>
+  <meta name="description" content="Make beats in your browser: pads, instruments, sequencer and export.">
+  <meta name="theme-color" content="#0d0f16">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body data-view="pads">
+  <header class="top">
+    <button id="projectBtn" class="brand" aria-label="Project menu"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><b>MixPad</b><small id="projectName">…</small></span></button>
+
+    <div class="transport" role="group" aria-label="Transport">
+      <button id="playBtn" class="btn play" aria-label="Play or stop (space)">▶</button>
+      <button id="recBtn" class="btn rec" aria-label="Record (Shift+R)" aria-pressed="false">●</button>
+      <button id="metroBtn" class="btn" aria-label="Metronome" aria-pressed="false">Click</button>
+      <button id="bgBtn" class="btn" aria-pressed="false" title="Keep playing with the screen locked">Lock play</button>
+    </div>
+
+    <div class="tempo" role="group" aria-label="Tempo">
+      <button class="btn small" id="tempoDown" aria-label="Slower">−</button>
+      <label><input id="tempo" type="number" min="40" max="240" inputmode="numeric" aria-label="Tempo in BPM"><span>BPM</span></label>
+      <button class="btn small" id="tempoUp" aria-label="Faster">+</button>
+      <button class="btn small" id="tapBtn">Tap</button>
+    </div>
+
+    <div class="extras">
+      <label class="mini">Swing <input id="swing" type="range" min="0" max="0.6" step="0.01"><output id="swingOut"></output></label>
+      <label class="mini">Volume <input id="master" type="range" min="0" max="1" step="0.01"></label>
+      <button class="btn small" id="undoBtn" aria-label="Undo">↶</button>
+      <button class="btn small" id="redoBtn" aria-label="Redo">↷</button>
+    </div>
+  </header>
+
+  <div class="scope">
+    <canvas id="scope" aria-hidden="true"></canvas>
+    <div class="scope-info"><span id="nowPlaying">Tap a pad to start</span><span id="position"></span></div>
+  </div>
+
+  <main>
+    <section class="deck" aria-label="Pads">
+      <nav id="banks" class="banks" aria-label="Instrument banks"></nav>
+      <div class="pads-area"><div id="pads" class="pads"></div></div>
+      <div class="pad-tools">
+        <button class="chip" id="repeatBtn" aria-pressed="false">Note repeat</button>
+        <select id="repeatRate" aria-label="Repeat rate">
+          <option value="2">1/8</option><option value="1.333333">1/8 T</option><option value="1" selected>1/16</option>
+          <option value="0.666667">1/16 T</option><option value="0.5">1/32</option>
+        </select>
+        <button class="chip" id="velBtn" aria-pressed="false" title="Tap higher on a pad to hit harder">Touch velocity</button>
+        <button class="chip" id="selectBtn" aria-pressed="false" title="Choose a pad without playing it">Silent select</button>
+        <label class="quant">Quantize
+          <select id="quantize"><option value="0">Off</option><option value="1" selected>1/16</option><option value="2">1/8</option><option value="4">1/4</option></select>
+        </label>
+      </div>
+    </section>
+
+    <section class="side">
+      <nav class="tabs" aria-label="Sections">
+        <button data-tab="pads" class="only-narrow">Pads</button>
+        <button data-tab="seq">Sequence</button>
+        <button data-tab="sound">Sound</button>
+        <button data-tab="song">Song</button>
+        <button data-tab="fx">Mix &amp; FX</button>
+      </nav>
+
+      <div class="panel" data-panel="seq">
+        <div id="patterns" class="patterns" role="group" aria-label="Patterns"></div>
+        <div class="row">
+          <label>Length <select id="length"><option value="16">1 bar</option><option value="32">2 bars</option><option value="48">3 bars</option><option value="64">4 bars</option></select></label>
+          <label>Hit <select id="brushVel"><option value="0.45">Soft</option><option value="0.7">Medium</option><option value="0.9" selected>Hard</option></select></label>
+          <label>Note <select id="brushLen"><option value="1" selected>1/16</option><option value="2">1/8</option><option value="4">1/4</option><option value="8">1/2</option><option value="16">1 bar</option></select></label>
+        </div>
+        <div class="row">
+          <button class="chip" id="copyBtn">Copy</button>
+          <button class="chip" id="pasteBtn" disabled>Paste</button>
+          <button class="chip" id="clearBtn">Clear</button>
+          <button class="chip" id="clearRowBtn" title="Remove the selected pad from this pattern">Clear row</button>
+          <span class="spacer"></span>
+          <span id="pages" class="pages"></span>
+        </div>
+        <div id="grid" class="grid"></div>
+      </div>
+
+      <div class="panel" data-panel="sound">
+        <div class="sound-head">
+          <h2 id="soundName">Sound</h2>
+          <span id="soundInfo" class="muted"></span>
+        </div>
+        <div class="wave-wrap"><canvas id="wave" aria-label="Waveform. Drag to trim."></canvas></div>
+        <div id="soundSource" class="row"></div>
+        <div id="soundControls" class="controls"></div>
+        <input type="file" id="audioFile" accept="audio/*" hidden>
+      </div>
+
+      <div class="panel" data-panel="song">
+        <p class="muted">Chain patterns into a song. Switch on Song mode to play them in order.</p>
+        <div class="row"><button class="chip" id="songModeBtn" aria-pressed="false">Song mode</button><button class="chip" id="songClearBtn">Clear song</button></div>
+        <div class="row" id="songAdd"></div>
+        <ol id="songList" class="song"></ol>
+      </div>
+
+      <div class="panel" data-panel="fx">
+        <h3>Performance filter</h3>
+        <div id="xy" class="xy" aria-label="Filter pad: left is low pass, right is high pass, up adds resonance"><span>Low pass</span><span>High pass</span><i id="xyDot"></i></div>
+        <div class="row"><button class="chip" id="xyHold" aria-pressed="false">Latch filter</button></div>
+        <h3>Echo and reverb</h3>
+        <div id="fxControls" class="controls"></div>
+        <h3>Mixer</h3>
+        <div id="mixer" class="mixer"></div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="menu">
+    <form method="dialog" class="sheet-head"><h2>Project</h2><button class="btn small" aria-label="Close">✕</button></form>
+    <label class="field">Name <input id="nameInput" maxlength="60" autocomplete="off"></label>
+    <div class="row">
+      <button class="chip" data-act="new">New</button>
+      <button class="chip" data-act="demo">Load demo</button>
+      <button class="chip" data-act="duplicate">Save a copy</button>
+    </div>
+    <h3>My projects <small class="muted">(saved on this device automatically)</small></h3>
+    <ul id="projectList" class="projects"></ul>
+    <h3>Import</h3>
+    <div class="row"><button class="chip" data-act="import">Open project file</button></div>
+    <input type="file" id="projectFile" accept=".json,.mixpad,application/json" hidden>
+    <p class="muted">To import audio, pick a pad and use <b>Sound → Load audio</b>.</p>
+    <h3>Export</h3>
+    <div class="row">
+      <button class="chip" data-act="export">Project file</button>
+      <button class="chip" data-act="wav-pattern">WAV · pattern</button>
+      <button class="chip" data-act="wav-song">WAV · song</button>
+      <button class="chip" data-act="midi">MIDI</button>
+    </div>
+    <div id="download" class="download" hidden><span></span><button class="chip primary" type="button">Save file</button></div>
+    <h3>Controller</h3>
+    <div class="row"><button class="chip" data-act="midi-in">Connect MIDI controller</button></div>
+    <h3>Tips</h3>
+    <ul class="tips">
+      <li>Keys <kbd>Z X C V</kbd> <kbd>A S D F</kbd> <kbd>Q W E R</kbd> <kbd>1 2 3 4</kbd> play the pads, <kbd>Space</kbd> plays, <kbd>Shift</kbd>+<kbd>R</kbd> records.</li>
+      <li>On iPhone or iPad, <b>Share → Add to Home Screen</b> for a full-screen app that works offline.</li>
+      <li>To keep music going with the screen locked, start <b>Lock play</b> before locking.</li>
+      <li>Export a project file now and then. Browsers can clear saved data.</li>
+    </ul>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

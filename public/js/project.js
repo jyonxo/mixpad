@@ -1,0 +1,187 @@
+// The project data model. Pure functions only, so it can be unit tested.
+import { defaultBanks, PAD_DEFAULTS, SCALES } from './kits.js';
+import { INSTRUMENTS, DRUM_IDS } from './dsp.js';
+
+export const FORMAT = 'mixpad';
+export const VERSION = 1;
+export const PATTERN_SLOTS = 8;
+export const LENGTHS = [16, 32, 48, 64];
+export const PATTERN_NAMES = 'ABCDEFGH';
+
+export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+export function emptyPattern(i) {
+  return { name: PATTERN_NAMES[i], length: 16, notes: [] };
+}
+
+export function createProject(name = 'My Beat') {
+  return {
+    format: FORMAT,
+    version: VERSION,
+    name,
+    tempo: 100,
+    swing: 0,
+    master: 0.8,
+    fx: { reverbSize: 0.5, delayDivision: 3, delayFeedback: 0.35 },
+    banks: defaultBanks(),
+    patterns: Array.from({ length: PATTERN_SLOTS }, (_, i) => emptyPattern(i)),
+    song: [],
+    mutes: [],
+    solos: [],
+  };
+}
+
+/**
+ * A note is { step, bank, key, vel, len }.
+ * `key` is the pad index for drum banks and the MIDI note for melodic banks,
+ * so changing a bank's scale never rewrites what was recorded.
+ */
+export const sameVoice = (n, bank, key) => n.bank === bank && n.key === key;
+
+export const findNote = (pattern, bank, key, step) =>
+  pattern.notes.findIndex((n) => sameVoice(n, bank, key) && Math.floor(n.step + 1e-6) === step);
+
+export function toggleNote(pattern, bank, key, step, vel = 0.9) {
+  const i = findNote(pattern, bank, key, step);
+  if (i >= 0) {
+    pattern.notes.splice(i, 1);
+    return null;
+  }
+  const note = { step, bank, key, vel, len: 1 };
+  pattern.notes.push(note);
+  return note;
+}
+
+/** Snap a live hit to the grid (`grid` in 16th steps, 0 = keep as played). */
+export function quantizeStep(position, grid, length) {
+  const q = grid > 0 ? Math.round(position / grid) * grid : position;
+  const wrapped = ((q % length) + length) % length;
+  return (Math.round(wrapped * 1000) / 1000) % length;
+}
+
+export function addRecorded(pattern, note) {
+  const i = pattern.notes.findIndex(
+    (n) => sameVoice(n, note.bank, note.key) && Math.abs(n.step - note.step) < 0.25);
+  if (i >= 0) pattern.notes[i] = note;
+  else pattern.notes.push(note);
+  return note;
+}
+
+export function setLength(pattern, length) {
+  // Growing a pattern repeats it, which is what you want when extending a loop.
+  if (length > pattern.length) {
+    const base = pattern.notes.filter((n) => n.step < pattern.length);
+    for (let off = pattern.length; off < length; off += pattern.length) {
+      for (const n of base) if (n.step + off < length) pattern.notes.push({ ...n, step: n.step + off });
+    }
+  } else {
+    pattern.notes = pattern.notes.filter((n) => n.step < length);
+  }
+  pattern.length = length;
+}
+
+export function isAudible(project, bankId) {
+  if (project.solos.length) return project.solos.includes(bankId);
+  return !project.mutes.includes(bankId);
+}
+
+const num = (v, lo, hi, fallback) => (Number.isFinite(v) ? clamp(v, lo, hi) : fallback);
+const str = (v, fallback, max = 60) => (typeof v === 'string' && v.trim() ? v.slice(0, max) : fallback);
+
+function cleanSettings(raw = {}, base = PAD_DEFAULTS) {
+  return {
+    pitch: num(raw.pitch, -24, 24, base.pitch),
+    fine: num(raw.fine, -100, 100, base.fine),
+    gain: num(raw.gain, 0, 1.5, base.gain),
+    pan: num(raw.pan, -1, 1, base.pan),
+    filterType: ['lowpass', 'highpass', 'bandpass'].includes(raw.filterType) ? raw.filterType : base.filterType,
+    cutoff: num(raw.cutoff, 40, 20000, base.cutoff),
+    reso: num(raw.reso, 0.1, 18, base.reso),
+    attack: num(raw.attack, 0, 2, base.attack),
+    release: num(raw.release, 0.005, 3, base.release),
+    start: num(raw.start, 0, 0.99, base.start),
+    end: num(raw.end, 0.01, 1, base.end),
+    reverse: Boolean(raw.reverse ?? base.reverse),
+    mode: ['oneshot', 'gate', 'loop'].includes(raw.mode) ? raw.mode : base.mode,
+    choke: Math.round(num(raw.choke, 0, 4, base.choke)),
+    reverb: num(raw.reverb, 0, 1, base.reverb),
+    delay: num(raw.delay, 0, 1, base.delay),
+  };
+}
+
+/**
+ * Turn untrusted JSON (an imported file or an old save) into a valid project.
+ * Unknown fields are dropped and out-of-range values clamped.
+ */
+export function normalizeProject(raw) {
+  if (!raw || typeof raw !== 'object' || raw.format !== FORMAT) throw new Error('This is not a MixPad project file.');
+  if (raw.version > VERSION) throw new Error('This project was made with a newer version of MixPad.');
+  const base = createProject();
+  const p = {
+    ...base,
+    name: str(raw.name, base.name),
+    tempo: num(raw.tempo, 40, 240, base.tempo),
+    swing: num(raw.swing, 0, 0.6, 0),
+    master: num(raw.master, 0, 1, base.master),
+    fx: {
+      reverbSize: num(raw.fx?.reverbSize, 0.05, 1, base.fx.reverbSize),
+      delayDivision: num(raw.fx?.delayDivision, 1, 8, base.fx.delayDivision),
+      delayFeedback: num(raw.fx?.delayFeedback, 0, 0.85, base.fx.delayFeedback),
+    },
+  };
+
+  p.banks = base.banks.map((bank) => {
+    const src = Array.isArray(raw.banks) ? raw.banks.find((b) => b?.id === bank.id) : null;
+    if (!src) return bank;
+    if (bank.kind === 'melodic') {
+      return {
+        ...bank,
+        instrument: Object.hasOwn(INSTRUMENTS, src.instrument) ? src.instrument : bank.instrument,
+        octave: Math.round(num(src.octave, 0, 6, bank.octave)),
+        root: Math.round(num(src.root, 0, 11, 0)),
+        scale: Object.hasOwn(SCALES, src.scale) ? src.scale : bank.scale,
+        settings: cleanSettings(src.settings, bank.settings),
+      };
+    }
+    return {
+      ...bank,
+      pads: bank.pads.map((pad, i) => {
+        const s = src.pads?.[i];
+        if (!s) return pad;
+        const sound = DRUM_IDS.includes(s.sound) || /^sample:[\w-]+$/.test(s.sound) ? s.sound : null;
+        return { ...cleanSettings(s, pad), sound, name: str(s.name, pad.name, 24) };
+      }),
+    };
+  });
+
+  const bankById = new Map(p.banks.map((b) => [b.id, b]));
+  p.patterns = base.patterns.map((pat, i) => {
+    const src = raw.patterns?.[i];
+    if (!src) return pat;
+    const length = LENGTHS.includes(src.length) ? src.length : 16;
+    const notes = (Array.isArray(src.notes) ? src.notes : []).slice(0, 4000).flatMap((n) => {
+      const bank = bankById.get(n?.bank);
+      if (!bank || !Number.isFinite(n.step) || n.step < 0 || n.step >= length) return [];
+      const [lo, hi] = bank.kind === 'drum' ? [0, 15] : [0, 127];
+      if (!Number.isInteger(n.key) || n.key < lo || n.key > hi) return [];
+      return [{ step: n.step, bank: n.bank, key: n.key, vel: num(n.vel, 0.05, 1, 0.9), len: num(n.len, 0.1, 64, 1) }];
+    });
+    return { name: str(src.name, pat.name, 24), length, notes };
+  });
+
+  p.song = (Array.isArray(raw.song) ? raw.song : [])
+    .filter((i) => Number.isInteger(i) && i >= 0 && i < PATTERN_SLOTS).slice(0, 128);
+  for (const key of ['mutes', 'solos']) p[key] = (Array.isArray(raw[key]) ? raw[key] : []).filter((id) => bankById.has(id));
+  return p;
+}
+
+/** Ids of the user samples a project actually uses. */
+export function usedSamples(project) {
+  const ids = new Set();
+  for (const bank of project.banks) {
+    for (const pad of bank.pads ?? []) {
+      if (pad.sound?.startsWith('sample:')) ids.add(pad.sound.slice(7));
+    }
+  }
+  return [...ids];
+}

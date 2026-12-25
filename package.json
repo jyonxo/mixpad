@@ -1,0 +1,16 @@
+{
+  "name": "mixpad",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A pad controller, step sequencer and mini studio for the browser, served by a Cloudflare Worker.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test",
+    "test:e2e": "node scripts/e2e.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mixpad",
+  "compatibility_date": "2026-12-01",
+  // Static-assets Worker: everything in ./public is served as-is, no build step.
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "single-page-application"
+  },
+  "observability": { "enabled": true }
+}

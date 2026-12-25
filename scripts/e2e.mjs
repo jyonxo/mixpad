@@ -1,0 +1,228 @@
+// Browser smoke test against `wrangler dev` (or any URL in MIXPAD_URL).
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { mkdir, readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+
+const url = process.env.MIXPAD_URL ?? 'http://127.0.0.1:8787';
+const shots = process.env.SHOTS ?? 'test-results';
+await mkdir(shots, { recursive: true });
+
+let server;
+if (!process.env.MIXPAD_URL) {
+  server = spawn('npx', ['wrangler', 'dev', '--port', '8787', '--ip', '127.0.0.1'], { stdio: 'ignore', detached: true });
+  for (let i = 0; i < 60; i++) {
+    if (await fetch(url).then((r) => r.ok, () => false)) break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
+const browser = await chromium.launch({
+  args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+});
+
+async function open(options) {
+  const context = await browser.newContext({ acceptDownloads: true, permissions: ['microphone'], ...options });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // Count the sounds that actually reach the audio engine.
+  await page.addInitScript(() => {
+    window.started = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer?.length > 1 && this.context.constructor.name === 'AudioContext') window.started += 1;
+      return start.apply(this, args);
+    };
+  });
+  await page.goto(url);
+  await page.waitForSelector('.pad');
+  return { context, page, errors };
+}
+
+const started = (page) => page.evaluate(() => window.started);
+const step = async (name, fn) => { await fn(); console.log(`ok - ${name}`); };
+
+async function save(page, action) {
+  await page.click('#projectBtn');
+  await page.click(`[data-act="${action}"]`);
+  await page.waitForSelector('#download:not([hidden])', { timeout: 30_000 });
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download button')]);
+  const bytes = await readFile(await download.path());
+  await page.click('[aria-label="Close"]');
+  return { name: download.suggestedFilename(), bytes };
+}
+
+try {
+  const desktop = await open({ viewport: { width: 1366, height: 860 } });
+  const { page } = desktop;
+
+  await step('pads make sound from pointer and keyboard', async () => {
+    await page.click('[aria-label^="Pad 1:"]');
+    await page.keyboard.press('x');
+    assert.equal(await started(page), 2);
+  });
+
+  await step('transport plays the demo pattern', async () => {
+    const before = await started(page);
+    await page.click('#playBtn');
+    await page.waitForTimeout(1500);
+    assert.ok(await started(page) > before + 8);
+    assert.match(await page.textContent('#position'), /^A · /);
+    await page.screenshot({ path: `${shots}/desktop.png` });
+    await page.click('#playBtn');
+    const stopped = await started(page);
+    await page.waitForTimeout(500);
+    assert.equal(await started(page), stopped);
+  });
+
+  await step('grid edit and undo', async () => {
+    const count = () => page.locator('#grid .cell.on').count();
+    const before = await count();
+    await page.locator('#grid .track').first().locator('.cell').nth(1).click();
+    assert.equal(await count(), before + 1);
+    await page.click('#undoBtn');
+    assert.equal(await count(), before);
+  });
+
+  await step('live recording adds notes to an empty pattern', async () => {
+    await page.locator('#patterns button').nth(2).click();
+    await page.click('#recBtn');
+    await page.waitForTimeout(2900); // one bar count-in at 92 BPM
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press('z');
+      await page.waitForTimeout(330);
+    }
+    await page.click('#playBtn');
+    assert.ok(await page.locator('#grid .cell.on').count() >= 2);
+  });
+
+  await step('sound editing: instrument, pitch, waveform trim', async () => {
+    await page.click('.banks button:has-text("Keys")');
+    await page.click('[data-tab="sound"]');
+    await page.selectOption('[aria-label="Instrument"]', 'guitar');
+    await page.fill('input[aria-label="Pitch"]', '5');
+    assert.match(await page.textContent('#soundControls'), /\+5 st/);
+    const box = await page.locator('#wave').boundingBox();
+    await page.mouse.move(box.x + 2, box.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.2, box.y + 40);
+    await page.mouse.up();
+    await page.screenshot({ path: `${shots}/sound.png` });
+  });
+
+  await step('microphone recording lands on a pad', async () => {
+    await page.click('.banks button:has-text("My Sounds")');
+    await page.click('[aria-label^="Pad 1:"]');
+    await page.click('button:has-text("Record mic")');
+    await page.waitForSelector('button:has-text("Stop recording")');
+    await page.waitForTimeout(900);
+    await page.click('button:has-text("Stop recording")');
+    await page.waitForFunction(() => document.querySelector('[aria-label^="Pad 1: Mic"]'));
+  });
+
+  await step('song, mixer and FX tabs', async () => {
+    await page.click('[data-tab="song"]');
+    assert.equal(await page.locator('#songList li').count(), 4);
+    await page.click('#songModeBtn');
+    await page.click('#playBtn');
+    await page.waitForTimeout(600);
+    assert.equal(await page.locator('#songList li.now').count(), 1);
+    await page.click('[data-tab="fx"]');
+    const xy = await page.locator('#xy').boundingBox();
+    await page.mouse.move(xy.x + 30, xy.y + 30);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.locator('.strip button:has-text("Mute")').first().click();
+    await page.screenshot({ path: `${shots}/mix.png` });
+    await page.click('#playBtn');
+  });
+
+  let project;
+  await step('export project, WAV and MIDI', async () => {
+    project = await save(page, 'export');
+    assert.match(project.name, /\.mixpad\.json$/);
+    const json = JSON.parse(project.bytes);
+    assert.equal(json.format, 'mixpad');
+    assert.equal(json.samples.length, 1);
+    const wav = await save(page, 'wav-song');
+    assert.equal(wav.bytes.toString('ascii', 0, 4), 'RIFF');
+    let peak = 0;
+    for (let i = 44; i + 1 < wav.bytes.length; i += 2) peak = Math.max(peak, Math.abs(wav.bytes.readInt16LE(i)));
+    assert.ok(peak > 3000, `WAV is too quiet: ${peak}`);
+    const midi = await save(page, 'midi');
+    assert.equal(midi.bytes.toString('ascii', 0, 4), 'MThd');
+  });
+
+  await step('import restores the project and its recording, and it persists', async () => {
+    const fresh = await open({ viewport: { width: 1366, height: 860 } });
+    await fresh.page.click('#projectBtn');
+    await fresh.page.setInputFiles('#projectFile', { name: project.name, mimeType: 'application/json', buffer: project.bytes });
+    await fresh.page.waitForSelector('#toast.show:has-text("imported")');
+    await fresh.page.click('[aria-label="Close"]');
+    for (let i = 0; i < 2; i++) {
+      await fresh.page.click('.banks button:has-text("My Sounds")');
+      await fresh.page.waitForSelector('[aria-label^="Pad 1: Mic"]:not(.empty)');
+      await fresh.page.waitForTimeout(900);
+      await fresh.page.reload();
+      await fresh.page.waitForSelector('.pad');
+    }
+    assert.deepEqual(fresh.errors, []);
+    await fresh.context.close();
+  });
+
+  await step('lock-screen play hands off to an audio element', async () => {
+    await page.click('#bgBtn');
+    await page.waitForSelector('#bgBtn:has-text("Stop lock play")', { timeout: 30_000 });
+    await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(() => navigator.mediaSession.metadata.artist), 'MixPad');
+    await page.click('#bgBtn');
+    assert.equal(await page.textContent('#bgBtn'), 'Lock play');
+  });
+
+  assert.deepEqual(desktop.errors, []);
+
+  for (const [label, device] of [['phone', 'iPhone 13'], ['small-phone', 'iPhone SE'], ['landscape', 'iPhone 13 landscape'], ['tablet', 'iPad (gen 7)']]) {
+    await step(`${label} layout`, async () => {
+      const { defaultBrowserType, ...profile } = devices[device];
+      const m = await open(profile);
+      await m.page.tap('[aria-label^="Pad 1:"]');
+      assert.equal(await started(m.page), 1);
+      // Everything needed to play must be on screen without scrolling.
+      for (const selector of ['.banks button:first-child', '[aria-label^="Pad 1:"]', '[aria-label^="Pad 13:"]', '#playBtn']) {
+        assert.ok(await m.page.locator(selector).evaluate((n) => {
+          const r = n.getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === n;
+        }), `${selector} is not visible`);
+      }
+      const overflow = await m.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.ok(overflow <= 0, `page is ${overflow}px too wide`);
+      await m.page.screenshot({ path: `${shots}/${label}.png` });
+      assert.equal(await m.page.locator('.tabs button[aria-selected="true"]:visible').count(), 1);
+      if (label === 'phone') {
+        for (const tab of ['seq', 'sound', 'song', 'fx']) {
+          await m.page.tap(`[data-tab="${tab}"]`);
+          await m.page.screenshot({ path: `${shots}/${label}-${tab}.png` });
+        }
+      }
+      assert.deepEqual(m.errors, []);
+      await m.context.close();
+    });
+  }
+
+  await step('works offline after the first visit', async () => {
+    const o = await open({});
+    await o.page.evaluate(() => navigator.serviceWorker.ready);
+    await o.context.setOffline(true);
+    await o.page.reload();
+    await o.page.waitForSelector('.pad', { timeout: 10_000 });
+    await o.context.close();
+  });
+} finally {
+  await browser.close();
+  if (server) process.kill(-server.pid);
+}
