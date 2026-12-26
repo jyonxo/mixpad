@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 
 import { synthDrum, synthNote, DRUM_IDS, INSTRUMENTS, rootFor } from '../public/js/dsp.js';
-import { defaultBanks, padNote, homeBank } from '../public/js/kits.js';
+import { defaultBanks, padNote, homeBank, bankTitle } from '../public/js/kits.js';
 import {
-  createProject, normalizeProject, toggleNote, setLength, quantizeStep, addRecorded, isAudible, toggleChannel, mergePattern,
+  createProject, normalizeProject, toggleNote, setLength, quantizeStep, addRecorded, isAudible, toggleChannel, mergePattern, addTab, removeTab,
 } from '../public/js/project.js';
 import { timeline, swungPosition, stepSeconds } from '../public/js/timing.js';
 import { encodeWav, decodeWav, toBase64, fromBase64 } from '../public/js/wav.js';
@@ -184,6 +184,24 @@ test('undo and redo step through labelled changes', () => {
   h.record('g', 'x');
   h.record('h', 'y');
   assert.deepEqual([h.undo(), h.undo(), h.undo(), h.undo()].map((s) => s?.state), ['g', 'f', 'd', undefined], 'oldest steps fall off');
+});
+
+test('added tabs are named after their instrument, survive a save and can be removed', () => {
+  const p = createProject();
+  const tab = addTab(p, 'cello');
+  assert.equal(bankTitle(tab), 'Cello');
+  assert.equal(p.banks[p.banks.indexOf(tab) + 1].id, 'fx');
+  p.patterns[0].notes.push({ step: 0, bank: tab.id, key: 48, vel: 1, len: 1 });
+  p.solos = [tab.id];
+  const back = normalizeProject(JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(back, p);
+  for (let i = 0; i < 5; i++) assert.ok(addTab(back, 'harp'));
+  assert.equal(addTab(back, 'harp'), null, 'six added tabs at most');
+  removeTab(back, tab.id);
+  assert.equal(back.banks.some((b) => b.id === tab.id), false);
+  assert.deepEqual([back.patterns[0].notes, back.solos], [[], []]);
+  removeTab(back, 'drums');
+  assert.ok(back.banks.some((b) => b.id === 'drums'), 'built-in tabs stay');
 });
 
 test('WAV and base64 round trip', () => {

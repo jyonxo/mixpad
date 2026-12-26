@@ -162,7 +162,7 @@ try {
     });
     await page.click('#playBtn');
     const all = await level();
-    for (const name of ['Drums', 'Bass']) await page.click(`[aria-label="Mute ${name}"]`);
+    for (const name of ['Drums', 'Synth Bass']) await page.click(`[aria-label="Mute ${name}"]`);
     await page.waitForTimeout(3000);
     const none = await level();
     assert.ok(none < all * 0.2, `muting everything left ${none} of ${all}`);
@@ -191,7 +191,7 @@ try {
   });
 
   await step('pitch up/down and 16 pitches', async () => {
-    await page.click('.banks button:has-text("Mallets")');
+    await page.click('.banks button[data-bank="mallets"]');
     const first = () => page.textContent('[aria-label^="Pad 1:"] b');
     assert.equal(await first(), 'C4');
     await page.click('#pitchUp');
@@ -199,7 +199,7 @@ try {
     await page.keyboard.press('Minus');
     await page.keyboard.press('Minus');
     assert.equal(await first(), 'C3');
-    await page.click('.banks button:has-text("Drums")');
+    await page.click('.banks button[data-bank="drums"]');
     await page.click('#pitchUp');
     assert.match(await page.textContent('#pitchLabel'), /\+1 st/);
     await page.click('#pitchDown');
@@ -220,25 +220,90 @@ try {
     await page.locator('#patterns button').nth(0).click();
   });
 
-  await step('instruments are listed by name, and all banks are visible on a PC', async () => {
+  await step('picked instruments get tabs of their own, named after them', async () => {
     const clipped = await page.locator('#banks').evaluate((n) => n.scrollWidth - n.clientWidth);
     assert.ok(clipped <= 0, `bank row hides ${clipped}px`);
-    for (const [name, bank] of [['Violin', 'Strings'], ['Cello', 'Strings'], ['Harp', 'Strings'], ['Flute', 'Winds'], ['Piano', 'Piano']]) {
+    const tabs = () => page.locator('.banks button').evaluateAll((ns) => ns.map((n) => n.getAttribute('aria-label')));
+    const pick = async (name, answer) => {
       await page.click('#instrumentsBtn');
       await page.click(`#instrumentList button:text-is("${name}")`);
-      assert.equal(await page.getAttribute('.banks button[aria-pressed="true"]', 'aria-label'), bank);
+      if (answer) await page.click(`#confirm button:has-text("${answer}")`);
+      await page.waitForSelector(`.banks button[aria-label="${name}"][aria-pressed="true"]`);
       assert.match(await page.textContent('#pitchLabel'), new RegExp(`^${name} `));
-    }
+    };
+    await pick('Violin');
+    await pick('Cello', 'New tab');
+    await pick('Harp', 'New tab');
+    for (const n of ['Violin', 'Cello', 'Harp']) assert.ok((await tabs()).includes(n), `${n} tab`);
+    assert.equal((await tabs()).length, 16);
+    await page.click('#undoBtn');
+    assert.equal((await tabs()).length, 15);
+    await page.click('#redoBtn');
+    await pick('Trumpet', 'Replace Flute');
+    assert.ok(!(await tabs()).includes('Flute'));
+    await page.click('[data-tab="sound"]');
+    await page.click('.banks button[aria-label="Harp"]');
+    await page.click('button:has-text("Remove this tab")');
+    await page.click('#confirm button:has-text("Remove tab")');
+    assert.ok(!(await tabs()).includes('Harp'));
+    await page.selectOption('[aria-label="Instrument"]', 'sax').catch(() => {});
+    await page.click('[data-tab="seq"]');
     await page.click('#instrumentsBtn');
     await page.screenshot({ path: `${shots}/instruments.png` });
     await page.fill('#instrumentSearch', 'vio');
     assert.equal(await page.locator('#instrumentList button').count(), 1);
     await page.click('#instruments [aria-label="Close"]');
-    await page.click('.banks button:has-text("Drums")');
+    await page.screenshot({ path: `${shots}/tabs.png` });
+    await page.click('.banks button[data-bank="drums"]');
+  });
+
+  await step('piano view: play, slide, shift octaves and record', async () => {
+    await page.click('#pianoBtn'); // from Drums, which jumps to the Piano bank
+    assert.equal(await page.getAttribute('.banks button[aria-pressed="true"]', 'data-bank'), 'piano');
+    assert.equal(await page.locator('#piano .key').count(), 26);
+    assert.equal(await page.locator('#pads').isVisible(), false);
+    let before = await started(page);
+    await page.locator('#piano .key[aria-label="E4"]').click();
+    assert.equal(await started(page), before + 1);
+    // Sliding along the lower row plays each key passed over.
+    const from = await page.locator('#piano .key[aria-label="D4"]').boundingBox();
+    const to = await page.locator('#piano .key[aria-label="A4"]').boundingBox();
+    before = await started(page);
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height - 8);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height - 8, { steps: 30 });
+    await page.mouse.up();
+    assert.equal(await started(page), before + 5);
+    assert.equal(await page.locator('#piano .key.down').count(), 0);
+    await page.screenshot({ path: `${shots}/piano.png` });
+    await page.click('#pitchUp');
+    assert.equal(await page.locator('#piano .key[aria-label="C4"]').count(), 0);
+    assert.match(await page.textContent('#pitchLabel'), /C5 to C7/);
+    await page.click('#pitchDown');
+    await page.click('#pitchDown');
+    assert.match(await page.textContent('#pitchLabel'), /C3 to C5/);
+    await page.click('#pitchUp');
+    await page.locator('#patterns button').nth(5).click();
+    await page.click('#recBtn');
+    await page.waitForTimeout(2900);
+    await page.keyboard.down('KeyQ'); // C5
+    await page.waitForTimeout(400);
+    await page.keyboard.up('KeyQ');
+    await page.click('#playBtn');
+    assert.equal(await page.locator('#grid .track:has-text("Piano C5") .cell.on').count(), 1);
+    // Kits still use pads, and the choice is remembered for melody banks.
+    await page.click('.banks button[data-bank="drums"]');
+    assert.equal(await page.locator('#pads').isVisible(), true);
+    await page.click('.banks button[data-bank="strings"]');
+    assert.equal(await page.locator('#piano').isVisible(), true);
+    await page.click('#pianoBtn');
+    assert.equal(await page.locator('#pads').isVisible(), true);
+    await page.click('.banks button[data-bank="drums"]');
+    await page.locator('#patterns button').nth(0).click();
   });
 
   await step('sound editing: instrument, pitch, waveform trim', async () => {
-    await page.click('.banks button:has-text("Keys")');
+    await page.click('.banks button[data-bank="keys"]');
     await page.click('[data-tab="sound"]');
     await page.selectOption('[aria-label="Instrument"]', 'guitar');
     await page.fill('input[aria-label="Pitch"]', '5');
@@ -252,7 +317,7 @@ try {
   });
 
   await step('microphone recording lands on a pad', async () => {
-    await page.click('.banks button:has-text("My Sounds")');
+    await page.click('.banks button[data-bank="user"]');
     await page.click('[aria-label^="Pad 1:"]');
     await page.click('button:has-text("Record mic")');
     await page.waitForSelector('button:has-text("Stop recording")');
@@ -301,7 +366,7 @@ try {
     await fresh.page.waitForSelector('#toast.show:has-text("imported")');
     await fresh.page.click('[aria-label="Close"]');
     for (let i = 0; i < 2; i++) {
-      await fresh.page.click('.banks button:has-text("My Sounds")');
+      await fresh.page.click('.banks button[data-bank="user"]');
       await fresh.page.waitForSelector('[aria-label^="Pad 1: Mic"]:not(.empty)');
       await fresh.page.waitForTimeout(900);
       await fresh.page.reload();
@@ -329,7 +394,7 @@ try {
       await m.page.tap('[aria-label^="Pad 1:"]');
       assert.equal(await started(m.page), 1);
       // Everything needed to play must be on screen without scrolling.
-      for (const selector of ['.banks button:first-child', '[aria-label^="Pad 1:"]', '[aria-label^="Pad 13:"]', '#playBtn', '#pitchUp', '#instrumentsBtn']) {
+      for (const selector of ['.banks button:first-child', '[aria-label^="Pad 1:"]', '[aria-label^="Pad 13:"]', '#playBtn', '#pitchUp', '#instrumentsBtn', '#pianoBtn']) {
         assert.ok(await m.page.locator(selector).evaluate((n) => {
           const r = n.getBoundingClientRect();
           return r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === n;
@@ -345,6 +410,28 @@ try {
       await m.page.tap('#instrumentsBtn');
       await m.page.screenshot({ path: `${shots}/${label}-instruments.png` });
       await m.page.tap('#instruments [aria-label="Close"]');
+      const cut = await m.page.evaluate(async () => {
+        const { defaultBanks, bankShort } = await import('/js/kits.js');
+        const { INSTRUMENTS } = await import('/js/dsp.js');
+        const tab = document.querySelector('.banks button[data-bank="bass"]');
+        const label = tab.querySelector('.short');
+        const before = label.textContent;
+        const melody = defaultBanks().find((b) => b.kind === 'melodic');
+        const bad = Object.keys(INSTRUMENTS).filter((instrument) => {
+          label.textContent = bankShort({ ...melody, instrument });
+          return getComputedStyle(label).display !== 'none' && label.getBoundingClientRect().width > tab.clientWidth;
+        });
+        label.textContent = before;
+        return bad;
+      });
+      assert.deepEqual(cut, [], 'instrument names too wide for a tab');
+      await m.page.tap('#pianoBtn');
+      const sounds = await started(m.page);
+      await m.page.tap('#piano .key[aria-label="C4"] >> nth=0');
+      assert.equal(await started(m.page), sounds + 1);
+      await m.page.screenshot({ path: `${shots}/${label}-piano.png` });
+      await m.page.tap('#pianoBtn');
+      await m.page.tap('.banks button[data-bank="drums"]');
       const overflow = await m.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert.ok(overflow <= 0, `page is ${overflow}px too wide`);
       await m.page.screenshot({ path: `${shots}/${label}.png` });

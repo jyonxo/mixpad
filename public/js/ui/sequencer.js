@@ -1,7 +1,7 @@
 // Step grid, pattern slots and song chain.
 import { $, el, pressed, toast } from './dom.js';
 import { ask } from './ask.js';
-import { noteName } from '../kits.js';
+import { noteName, bankTitle } from '../kits.js';
 import { toggleNote, setLength, mergePattern, isAudible, PATTERN_NAMES } from '../project.js';
 
 export function createSequencer(app) {
@@ -53,9 +53,9 @@ export function createSequencer(app) {
     const silent = app.project.mutes.includes(bank.id)
       || (app.project.solos.length && !app.project.solos.some((id) => id.split(':')[0] === bank.id));
     return el('div', { class: `group${silent ? ' silent' : ''}`, style: `--c:${bank.color}` },
-      el('b', { textContent: bank.name }),
-      channelButton('solos', bank.id, 'Solo', `Solo ${bank.name}`),
-      channelButton('mutes', bank.id, 'Mute', `Mute ${bank.name}`));
+      el('b', { textContent: bankTitle(bank) }),
+      channelButton('solos', bank.id, 'Solo', `Solo ${bankTitle(bank)}`),
+      channelButton('mutes', bank.id, 'Mute', `Mute ${bankTitle(bank)}`));
   }
 
   function renderGrid() {
@@ -75,7 +75,7 @@ export function createSequencer(app) {
     const selected = app.selectedVoice();
     let group = null;
     const rows = voices().flatMap(({ bank, key }) => {
-      const label = bank.kind === 'drum' ? bank.pads[key].name : `${bank.name} ${noteName(key)}`;
+      const label = bank.kind === 'drum' ? bank.pads[key].name : `${bankTitle(bank)} ${noteName(key)}`;
       const name = el('div', { class: 'name' }, el('span', { textContent: label, onclick: () => app.playVoice(bank.id, key) }));
       // Drum sounds are channels of their own; a melody's notes share one.
       if (bank.kind === 'drum') {
@@ -276,7 +276,7 @@ export function createSequencer(app) {
     const name = PATTERN_NAMES[transport.pattern];
     const { bank: bankId, key } = app.selectedVoice();
     const bank = app.project.banks.find((b) => b.id === bankId);
-    const row = bank.kind === 'drum' ? bank.pads[key].name : `${bank.name} ${noteName(key)}`;
+    const row = bank.kind === 'drum' ? bank.pads[key].name : `${bankTitle(bank)} ${noteName(key)}`;
     const mine = (n) => n.bank === bankId && n.key === key;
     const lost = target.notes.filter(mine).length;
     if (!lost) return toast(`${row} has no notes in pattern ${name}.`);

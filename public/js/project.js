@@ -1,5 +1,5 @@
 // The project data model. Pure functions only, so it can be unit tested.
-import { defaultBanks, PAD_DEFAULTS, SCALES } from './kits.js';
+import { defaultBanks, extraBank, EXTRA_TABS, PAD_DEFAULTS, SCALES } from './kits.js';
 import { INSTRUMENTS, DRUM_IDS } from './dsp.js';
 
 export const FORMAT = 'mixpad';
@@ -103,6 +103,27 @@ export function mergePattern(target, source) {
   return added;
 }
 
+/** Add a tab holding `instrument`. Returns it, or null when all slots are taken. */
+export function addTab(project, instrument) {
+  for (let slot = 1; slot <= EXTRA_TABS; slot++) {
+    if (project.banks.some((b) => b.id === `extra-${slot}`)) continue;
+    const bank = extraBank(slot, instrument);
+    project.banks.splice(project.banks.findIndex((b) => b.id === 'fx'), 0, bank);
+    return bank;
+  }
+  return null;
+}
+
+/** Remove an added tab along with everything recorded on it. */
+export function removeTab(project, id) {
+  project.banks = project.banks.filter((b) => !(b.extra && b.id === id));
+  for (const pattern of project.patterns) pattern.notes = pattern.notes.filter((n) => n.bank !== id);
+  for (const list of ['mutes', 'solos']) project[list] = project[list].filter((x) => x !== id);
+}
+
+export const countNotes = (project, bankId) =>
+  project.patterns.reduce((sum, p) => sum + p.notes.filter((n) => n.bank === bankId).length, 0);
+
 export function isAudible(project, bankId, key) {
   const covers = (list) => list.includes(bankId) || list.includes(`${bankId}:${key}`);
   if (covers(project.mutes)) return false;
@@ -166,8 +187,18 @@ export function normalizeProject(raw) {
     },
   };
 
-  p.banks = base.banks.map((bank) => {
-    const src = Array.isArray(raw.banks) ? raw.banks.find((b) => b?.id === bank.id) : null;
+  const rawBanks = Array.isArray(raw.banks) ? raw.banks : [];
+  // Tabs the user added sit just before FX.
+  const extras = [];
+  for (let slot = 1; slot <= EXTRA_TABS; slot++) {
+    const src = rawBanks.find((b) => b?.id === `extra-${slot}`);
+    if (src && Object.hasOwn(INSTRUMENTS, src.instrument)) extras.push(extraBank(slot, src.instrument));
+  }
+  const layout = [...base.banks];
+  layout.splice(layout.findIndex((b) => b.id === 'fx'), 0, ...extras);
+
+  p.banks = layout.map((bank) => {
+    const src = rawBanks.find((b) => b?.id === bank.id);
     if (!src) return bank;
     if (bank.kind === 'melodic') {
       return {

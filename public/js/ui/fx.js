@@ -1,6 +1,7 @@
 // Mix & FX panel.
 import { $, el, pressed } from './dom.js';
 import { setPerfFilter } from '../engine.js';
+import { bankTitle } from '../kits.js';
 
 export function createFxPanel(app) {
   const xy = $('#xy');
@@ -72,7 +73,7 @@ export function createFxPanel(app) {
         return button;
       };
       return el('div', { class: 'strip', style: `--c:${bank.color}` },
-        el('span', { textContent: bank.name }), toggle('mutes', 'Mute'), toggle('solos', 'Solo'));
+        el('span', { textContent: bankTitle(bank) }), toggle('mutes', 'Mute'), toggle('solos', 'Solo'));
     }));
   }
 

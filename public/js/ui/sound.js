@@ -3,7 +3,7 @@ import { $, el, pressed, toast } from './dom.js';
 import { drawEditor } from './visuals.js';
 import { resolve, playLength, userSamples } from '../engine.js';
 import { DRUM_IDS, INSTRUMENTS, midiToFreq } from '../dsp.js';
-import { SCALES, NOTE_NAMES, PAD_DEFAULTS, padNote } from '../kits.js';
+import { SCALES, NOTE_NAMES, PAD_DEFAULTS } from '../kits.js';
 import { loadAudioFile, createMicRecorder } from '../samples.js';
 
 const hz = (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)} kHz` : `${Math.round(v)} Hz`);
@@ -50,7 +50,7 @@ export function createSoundPanel(app) {
 
   const bank = () => app.bank();
   const settings = () => (bank().kind === 'melodic' ? bank().settings : bank().pads[app.selected]);
-  const key = () => (bank().kind === 'melodic' ? padNote(bank(), app.selected) : app.selected);
+  const key = () => (bank().kind === 'melodic' ? app.selectedVoice().key : app.selected);
 
   const where = () => `${bank().id}:${bank().kind === 'melodic' ? '' : app.selected}`;
 
@@ -74,6 +74,7 @@ export function createSoundPanel(app) {
           (v) => { edit(() => { b.scale = v; }); }),
         select('Octave', [0, 1, 2, 3, 4, 5, 6].map((o) => [o, `Octave ${o}`]), b.octave,
           (v) => { edit(() => { b.octave = Number(v); }); app.audition(); }),
+        ...(b.extra ? [el('button', { class: 'chip', textContent: 'Remove this tab', onclick: () => app.removeTab() })] : []),
       ];
     }
     const pad = b.pads[app.selected];
@@ -188,7 +189,7 @@ export function createSoundPanel(app) {
     $('#soundName').style.color = b.color;
     $('#soundInfo').textContent = current
       ? b.kind === 'melodic'
-        ? `${b.name} · ${midiToFreq(key() + current.settings.pitch + current.settings.fine / 100).toFixed(1)} Hz`
+        ? `${midiToFreq(key() + current.settings.pitch + current.settings.fine / 100).toFixed(1)} Hz`
         : `${playLength(current).toFixed(2)} s`
       : 'Choose a sound, load a file or record one';
     $('#soundSource').replaceChildren(...source());

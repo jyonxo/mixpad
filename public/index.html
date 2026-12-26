@@ -53,11 +53,12 @@
         <button class="chip" id="pitchDown" aria-label="Pitch down">▼<span class="wide"> Down</span></button>
         <span id="pitchLabel" aria-live="polite"></span>
         <button class="chip" id="pitchUp" aria-label="Pitch up">▲<span class="wide"> Up</span></button>
-        <button class="chip" id="levelsBtn" aria-pressed="false" title="Play the selected sound at 16 different pitches">16 pitches</button>
+        <button class="chip" id="pianoBtn" aria-pressed="false" title="Switch between pads and piano keys">🎹 Piano</button>
         <button class="chip primary" id="instrumentsBtn">♫ Instruments</button>
       </div>
-      <div class="pads-area"><div id="pads" class="pads"></div></div>
+      <div class="pads-area"><div id="pads" class="pads"></div><div id="piano" class="piano" role="group" aria-label="Piano keys" hidden></div></div>
       <div class="pad-tools">
+        <button class="chip" id="levelsBtn" aria-pressed="false" title="Play the selected sound at 16 different pitches">16 pitches</button>
         <button class="chip" id="repeatBtn" aria-pressed="false">Note repeat</button>
         <select id="repeatRate" aria-label="Repeat rate">
           <option value="2">1/8</option><option value="1.333333">1/8 T</option><option value="1" selected>1/16</option>
@@ -155,7 +156,7 @@
     <div class="row"><button class="chip" data-act="midi-in">Connect MIDI controller</button></div>
     <h3>Tips</h3>
     <ul class="tips">
-      <li>Keys <kbd>Z X C V</kbd> <kbd>A S D F</kbd> <kbd>Q W E R</kbd> <kbd>1 2 3 4</kbd> play the pads, <kbd>Space</kbd> plays, <kbd>Shift</kbd>+<kbd>R</kbd> records, <kbd>-</kbd> and <kbd>=</kbd> move the pitch.</li>
+      <li>Keys <kbd>Z X C V</kbd> <kbd>A S D F</kbd> <kbd>Q W E R</kbd> <kbd>1 2 3 4</kbd> play the pads, <kbd>Space</kbd> plays, <kbd>Shift</kbd>+<kbd>R</kbd> records, <kbd>-</kbd> and <kbd>=</kbd> move the pitch. In piano view the <kbd>Z</kbd> and <kbd>Q</kbd> rows are the two octaves.</li>
       <li>On iPhone or iPad, <b>Share → Add to Home Screen</b> for a full-screen app that works offline.</li>
       <li>To keep music going with the screen locked, start <b>Lock play</b> before locking.</li>
       <li>Export a project file now and then. Browsers can clear saved data.</li>
@@ -165,7 +166,7 @@
   <dialog id="instruments" aria-labelledby="instrumentsTitle">
     <form method="dialog" class="sheet-head"><h2 id="instrumentsTitle">Instruments</h2><button class="btn small" aria-label="Close">✕</button></form>
     <label class="field">Find <input id="instrumentSearch" type="search" placeholder="piano, violin, flute…" autocomplete="off"></label>
-    <p class="muted">Picking one loads it onto its bank. Notes already recorded on that bank will play with it too.</p>
+    <p class="muted">Highlighted ones are on your tabs already. Pick another to give it a tab of its own, or to replace one.</p>
     <div id="instrumentList"></div>
   </dialog>
 

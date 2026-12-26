@@ -107,12 +107,12 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360p
 /* Phones and tablets: seven to a row, so both rows are always on screen. */
 @media (max-width: 860px), (max-height: 520px) {
   .banks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
-  .banks button { min-width: 0; min-height: 30px; padding: 0; font-size: 11px; white-space: nowrap; overflow: hidden; }
+  .banks button { min-width: 0; min-height: 30px; padding: 0; font-size: 11px; line-height: 1.05; overflow: hidden; }
   .banks .full { display: none; }
   .banks .short { display: inline; }
 }
 @media (max-width: 380px) {
-  .banks button { font-size: 9.5px; }
+  .banks button { font-size: 9px; }
   .pitch-bar .chip { padding: 0 7px; font-size: 11px; }
   #pitchLabel { font-size: 10px; line-height: 1.2; }
 }
@@ -132,6 +132,17 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360p
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 .row label { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
 .spacer { flex: 1; }
+
+/* ---------- piano ---------- */
+.piano { display: flex; flex-direction: column; gap: 8px; width: 100%; height: 100%; max-width: 720px; max-height: 480px; }
+.octave { position: relative; flex: 1; min-height: 0; display: flex; gap: 3px; }
+.key { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; touch-action: none; }
+.key kbd { font: 10px ui-monospace, monospace; opacity: .55; color: inherit; }
+.key span { font-size: 11px; font-weight: 700; }
+.key.white { flex: 1; min-width: 0; padding-bottom: 6px; background: linear-gradient(#dfe2ee, #fff); color: #1d2233; border-radius: 4px 4px 9px 9px; box-shadow: 0 3px 0 #0006; }
+.key.black { position: absolute; top: 0; width: 8%; height: 60%; margin-left: -4%; padding-bottom: 5px; z-index: 1; background: linear-gradient(#090b11, #2a3047); color: #eef0f8; border-radius: 0 0 7px 7px; box-shadow: 0 3px 5px #0009; }
+.key.down { background: var(--c); color: #0d0f16; box-shadow: 0 0 16px var(--c); }
+@media (hover: none) { .key kbd { display: none; } }
 
 /* ---------- sequencer ---------- */
 .patterns { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; margin-bottom: 10px; }
@@ -186,7 +197,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360p
 .xy span { position: absolute; bottom: 6px; left: 10px; font-size: 11px; color: var(--muted); pointer-events: none; }
 .xy span + span { left: auto; right: 10px; }
 .xy i { position: absolute; left: 50%; top: 100%; width: 22px; height: 22px; margin: -11px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 16px var(--accent); pointer-events: none; }
-.mixer .strip { display: grid; grid-template-columns: 100px 1fr 1fr; gap: 6px; align-items: center; margin-bottom: 5px; }
+.mixer .strip { display: grid; grid-template-columns: 112px 1fr 1fr; gap: 6px; align-items: center; margin-bottom: 5px; }
 .mixer .strip > span { border-left: 3px solid var(--c); padding-left: 8px; font-size: 13px; }
 
 .btn:disabled { opacity: .35; cursor: default; }
@@ -205,7 +216,7 @@ dialog::backdrop { background: #000a; }
 .download { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 12px; }
 .tips { padding-left: 18px; color: var(--muted); font-size: 13px; }
 .tips b, kbd { color: var(--text); }
-#toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: 90vw; padding: 10px 16px; border-radius: 12px; background: var(--text); color: #0d0f16; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10; }
+#toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: 90vw; padding: 10px 16px; border-radius: 12px; background: var(--text); color: #0d0f16; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10; }
 #toast.show { opacity: 1; }
 
 /* ---------- phones and portrait tablets ---------- */

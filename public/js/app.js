@@ -7,13 +7,14 @@ import { createSequencer } from './ui/sequencer.js';
 import { createFxPanel } from './ui/fx.js';
 import { createFiles } from './ui/files.js';
 import { createInstrumentPicker } from './ui/instruments.js';
+import { createPiano, pianoOffset, lowestNote } from './ui/piano.js';
 import { createGraph, updateGraph, resolve, startVoice, userSamples } from './engine.js';
 import { createAudioSession } from './audio-session.js';
 import { createTransport } from './transport.js';
 import { createBackgroundPlayer } from './background.js';
-import { padNote, noteName } from './kits.js';
-import { INSTRUMENTS } from './dsp.js';
-import { normalizeProject, usedSamples, toggleChannel, clamp } from './project.js';
+import { padNote, noteName, bankTitle, bankShort } from './kits.js';
+import { normalizeProject, usedSamples, toggleChannel, removeTab, countNotes, clamp } from './project.js';
+import { ask } from './ui/ask.js';
 import { stepSeconds } from './timing.js';
 import { demoProject } from './demo.js';
 import { saveProject, loadProject, listProjects, loadSample, newId } from './storage.js';
@@ -42,12 +43,19 @@ const app = {
   bankIndex: 0,
   selected: 0,
   levels: false, // "16 pitches": every pad plays the selected drum sound
+  piano: localStorage.getItem('mixpad:view') === 'piano',
+  pianoKey: null, // last piano key played
   bank: () => app.project.banks[app.bankIndex],
   graph: () => graph,
   context: () => session.ctx,
   keyFor: (pad) => (app.bank().kind === 'melodic' ? padNote(app.bank(), pad) : app.levels ? app.selected : pad),
   tuneFor: (pad) => (app.levels ? pad - LEVELS_ROOT : 0),
-  selectedVoice: () => ({ bank: app.bank().id, key: app.keyFor(app.selected) }),
+  // Drum kits always use pads; the piano is for melody instruments.
+  pianoShowing: () => app.piano && app.bank().kind === 'melodic',
+  selectedVoice: () => ({
+    bank: app.bank().id,
+    key: app.pianoShowing() ? app.pianoKey ?? lowestNote(app.bank()) : app.keyFor(app.selected),
+  }),
 };
 
 const session = createAudioSession({
@@ -139,7 +147,10 @@ function travel(direction) {
   releaseAll();
   const step = history[direction]();
   if (!step) return toast(`Nothing to ${direction}.`);
+  // Tabs can appear or vanish, so stay on the same one rather than the same position.
+  const viewing = app.bank().id;
   app.project = JSON.parse(step.state);
+  app.bankIndex = Math.max(0, app.project.banks.findIndex((b) => b.id === viewing));
   persist();
   renderAll();
   syncHistory();
@@ -179,6 +190,7 @@ app.open = async (project, id) => {
   background.stop();
   app.project = normalizeProject(project);
   app.levels = false;
+  app.bankIndex = Math.min(app.bankIndex, app.project.banks.length - 1);
   app.projectId = id;
   await Promise.all(usedSamples(app.project).filter((s) => !userSamples.has(s)).map(async (s) => {
     const sample = await loadSample(s).catch(() => null);
@@ -217,9 +229,25 @@ app.playVoice = (bankId, key, vel = 0.9, tune = 0) => {
   voice.loop = mode === 'loop';
   if (voice.loop) loops.set(id, voice);
   lastColor = sound.bank.color;
-  $('#nowPlaying').textContent = `${sound.bank.name} · ${sound.bank.kind === 'melodic' ? `${sound.label} ${sound.name}` : sound.name}`;
+  $('#nowPlaying').textContent = `${bankTitle(sound.bank)} · ${sound.name}`;
   return voice;
 };
+
+/** Start a note from a pad or piano key and remember it until release. */
+function strike(id, bankId, key, tune, vel) {
+  session.unlock();
+  if ($('#repeatBtn').getAttribute('aria-pressed') === 'true' && graph) {
+    transport.startRepeat(id, bankId, key, vel, Number($('#repeatRate').value), tune);
+    held.set(id, { repeat: true });
+    return;
+  }
+  const voice = app.playVoice(bankId, key, vel, tune);
+  if (voice) lastVoice = voice;
+  const note = transport.playing && transport.recording && voice
+    ? transport.record(bankId, key, vel, undefined, undefined, tune) : null;
+  const mode = voice && resolve(app.project, bankId, key).settings.mode;
+  held.set(id, { voice, note, mode, startedAt: graph?.ctx.currentTime ?? 0 });
+}
 
 function press(id, index, vel) {
   if (held.has(id)) return;
@@ -229,27 +257,36 @@ function press(id, index, vel) {
   // In 16 pitches mode the pads are one sound, so the selection stays put.
   if (!app.levels) select(index);
   if ($('#selectBtn').getAttribute('aria-pressed') === 'true') return;
-  session.unlock();
   flash(index);
-
-  if ($('#repeatBtn').getAttribute('aria-pressed') === 'true' && graph) {
-    transport.startRepeat(id, bank.id, key, vel, Number($('#repeatRate').value), tune);
-    held.set(id, { repeat: true });
-    return;
-  }
-  const voice = app.playVoice(bank.id, key, vel, tune);
-  if (voice) lastVoice = voice;
+  strike(id, bank.id, key, tune, vel);
   padEls[index].classList.toggle('looping', loops.has(`${bank.id}:${key}:${tune}`));
-  const note = transport.playing && transport.recording && voice
-    ? transport.record(bank.id, key, vel, undefined, undefined, tune) : null;
-  const mode = voice && resolve(app.project, bank.id, key).settings.mode;
-  held.set(id, { voice, note, mode, startedAt: graph?.ctx.currentTime ?? 0 });
 }
+
+function pressKey(id, midi, vel) {
+  if (held.has(id)) return;
+  if (app.pianoKey !== midi) {
+    app.pianoKey = midi;
+    soundPanel.render();
+    sequencer.render();
+  }
+  strike(id, app.bank().id, midi, 0, vel);
+  held.get(id).midi = midi;
+  piano.light(midi, true);
+}
+
+const touchVelocity = () => $('#velBtn').getAttribute('aria-pressed') === 'true';
+const piano = createPiano($('#piano'), {
+  // As on a real keyboard, further down the key is louder.
+  onPress: (id, midi, depth) => pressKey(id, midi, touchVelocity() ? clamp(0.25 + depth, 0.3, 1) : 0.9),
+  onRelease: (id) => release(id),
+});
 
 function release(id) {
   const h = held.get(id);
   if (!h) return;
   held.delete(id);
+  // Another finger or key may still be holding the same note.
+  if (h.midi !== undefined && ![...held.values()].some((o) => o.midi === h.midi)) piano.light(h.midi, false);
   if (h.repeat) return transport.stopRepeat(id);
   if (h.mode !== 'gate' || !h.voice) return;
   h.voice.stop();
@@ -286,6 +323,10 @@ function select(index) {
 app.renderPads = () => {
   const bank = app.bank();
   document.documentElement.style.setProperty('--bank', bank.color);
+  const keysOn = app.pianoShowing();
+  $('#piano').hidden = !keysOn;
+  $('#pads').hidden = keysOn;
+  if (keysOn) piano.render(bank);
   const nodes = VISUAL_ORDER.map((i) => {
     const key = app.keyFor(i);
     const tune = app.tuneFor(i);
@@ -324,13 +365,23 @@ app.renderPads = () => {
 function renderPitchBar() {
   const bank = app.bank();
   const melodic = bank.kind === 'melodic';
+  const keysOn = app.pianoShowing();
+  const [low, high] = keysOn ? [lowestNote(bank), lowestNote(bank) + 24] : [app.keyFor(0), app.keyFor(15)];
   $('#pitchLabel').textContent = melodic
-    ? `${INSTRUMENTS[bank.instrument].name} · ${noteName(app.keyFor(0))} to ${noteName(app.keyFor(15))}`
+    ? `${bankTitle(bank)} · ${noteName(low)} to ${noteName(high)}`
     : app.levels ? `${bank.pads[app.selected].name} · 16 pitches${bank.transpose ? ` (${signed(bank.transpose)})` : ''}`
       : `Kit pitch ${signed(bank.transpose)} st`;
   $('#pitchDown').disabled = melodic ? bank.octave <= 0 : bank.transpose <= -24;
   $('#pitchUp').disabled = melodic ? bank.octave >= 6 : bank.transpose >= 24;
   $('#levelsBtn').hidden = melodic;
+  $('#selectBtn').hidden = keysOn;
+  $('#pianoBtn').textContent = keysOn ? '▦ Pads' : '🎹 Piano';
+  pressed($('#pianoBtn'), keysOn);
+  for (const [id, arrow] of [['#pitchDown', 'down'], ['#pitchUp', 'up']]) {
+    const word = melodic ? ' Octave' : arrow === 'up' ? ' Up' : ' Down';
+    $(id).querySelector('.wide').textContent = word;
+    $(id).setAttribute('aria-label', melodic ? `Octave ${arrow}` : `Pitch ${arrow}`);
+  }
   pressed($('#levelsBtn'), app.levels);
 }
 
@@ -341,13 +392,24 @@ function shiftPitch(direction) {
   const next = clamp(bank[prop] + direction, lo, hi);
   if (next === bank[prop]) return;
   releaseAll();
+  app.pianoKey = null;
   bank[prop] = next;
-  app.changed(`Pitch of ${bank.name}`, `pitch:${bank.id}`);
+  app.changed(`Pitch of ${bankTitle(bank)}`, `pitch:${bank.id}`);
   app.refresh();
   soundPanel.render();
 }
 $('#pitchDown').addEventListener('click', () => shiftPitch(-1));
 $('#pitchUp').addEventListener('click', () => shiftPitch(1));
+$('#pianoBtn').addEventListener('click', () => {
+  releaseAll();
+  app.piano = !app.pianoShowing();
+  localStorage.setItem('mixpad:view', app.piano ? 'piano' : 'pads');
+  if (app.piano && app.bank().kind === 'drum') {
+    app.showBank(app.project.banks.findIndex((b) => b.id === 'piano'));
+    return toast('The keys play melody instruments, so you are on the Piano tab now.', 3500);
+  }
+  app.showBank(app.bankIndex);
+});
 $('#levelsBtn').addEventListener('click', () => {
   releaseAll();
   if (!app.levels && !resolve(app.project, app.bank().id, app.selected)) return toast('Pick a pad with a sound first.');
@@ -367,17 +429,35 @@ new ResizeObserver(drawThumbs).observe($('#pads'));
 
 /** Pad names, thumbnails and grid labels after a sound changes. */
 app.refresh = () => {
+  renderBanks();
   app.renderPads();
   sequencer.render();
+  fxPanel.render();
+};
+
+app.removeTab = async () => {
+  const bank = app.bank();
+  if (!bank.extra) return;
+  const notes = countNotes(app.project, bank.id);
+  if (!await ask({
+    title: `Remove the ${bankTitle(bank)} tab?`,
+    lines: [notes ? `This also removes the ${notes} ${notes === 1 ? 'note' : 'notes'} recorded on it, in every pattern.` : 'Nothing is recorded on it.', 'You can undo this with ↶.'],
+    choices: [{ value: true, label: 'Remove tab', primary: true }],
+  })) return;
+  releaseAll();
+  removeTab(app.project, bank.id);
+  app.changed(`Remove the ${bankTitle(bank)} tab`);
+  app.showBank(0);
+  fxPanel.render();
 };
 
 function renderBanks() {
   $('#banks').replaceChildren(...app.project.banks.map((bank, i) => {
-    // Small screens show the short name so that every bank fits.
+    // Tabs are named after what is on them. Small screens get the short form.
     const button = el('button', {
-      style: `--c:${bank.color}`, 'aria-label': bank.name,
+      style: `--c:${bank.color}`, 'aria-label': bankTitle(bank), 'data-bank': bank.id,
       onclick: () => app.showBank(i),
-    }, el('span', { class: 'full', textContent: bank.name }), el('span', { class: 'short', textContent: bank.short ?? bank.name }));
+    }, el('span', { class: 'full', textContent: bankTitle(bank) }), el('span', { class: 'short', textContent: bankShort(bank) }));
     pressed(button, i === app.bankIndex);
     return button;
   }));
@@ -386,6 +466,7 @@ function renderBanks() {
 app.showBank = (i) => {
   releaseAll();
   app.levels = false;
+  app.pianoKey = null;
   app.bankIndex = i;
   lastColor = app.bank().color;
   lastVoice = null;
@@ -538,6 +619,12 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && e.shiftKey) return $('#recBtn').click();
   if (e.code === 'Minus') return shiftPitch(-1);
   if (e.code === 'Equal') return shiftPitch(1);
+  if (app.pianoShowing()) {
+    const offset = pianoOffset(e.code);
+    if (offset === null) return;
+    e.preventDefault();
+    return pressKey(e.code, lowestNote(app.bank()) + offset, 0.9);
+  }
   const index = CODES.indexOf(e.code);
   if (index >= 0) press(e.code, index, 0.9);
 });
@@ -554,7 +641,8 @@ app.connectMidi = async () => {
       // Akai-style controllers send pads from note 36 upwards.
       const index = note - 36;
       if (type === 0x90 && velocity > 0) {
-        if (index >= 0 && index < 16) press(id, index, velocity / 127);
+        if (app.pianoShowing()) pressKey(id, note, velocity / 127);
+        else if (index >= 0 && index < 16) press(id, index, velocity / 127);
       } else if (type === 0x80 || type === 0x90) {
         release(id);
       }
@@ -594,6 +682,10 @@ function frame() {
       const bank = app.bank();
       for (const n of app.project.patterns[position.pattern].notes) {
         if (Math.floor(n.step) !== step || n.bank !== bank.id) continue;
+        if (app.pianoShowing()) {
+          piano.flash(n.key);
+          continue;
+        }
         for (let i = 0; i < 16; i++) {
           if (app.keyFor(i) === n.key && app.tuneFor(i) === (app.levels ? n.tune ?? 0 : 0)) flash(i);
         }

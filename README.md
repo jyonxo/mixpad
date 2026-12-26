@@ -15,14 +15,15 @@ There is no build step: `public/` is served as static assets (see `wrangler.json
 ## What's in it
 
 - **Pads:** 14 banks of 16 (Drums, 808, Percussion, Bass, Piano, Keys, Lead, Pads, Strings, Guitar, Mallets, Winds, FX, My Sounds), octave up/down, kit pitch, a 16 pitches mode, note repeat, tap-position velocity, choke groups.
-- **Instruments:** 51 instruments playable in 8 scales, any root and octave, picked from a searchable list, with every bank on screen on all devices, plus 58 drum, percussion and effect sounds. All are generated in code.
+- **Piano view:** two octaves of keys in place of the pads, with octave up/down, slide between keys, and recording into the sequencer.
+- **Instruments:** 51 instruments playable in 8 scales, any root and octave, picked from a searchable list. Tabs are named after their instrument, you can add up to 6 more, and all of them are on screen on every device, plus 58 drum, percussion and effect sounds. All are generated in code.
 - **Sound shaping:** pitch, fine tune, filter frequency and resonance, volume, pan, attack, release, trim, reverse, reverb and echo.
 - **Sequencing:** patterns A–H of 1–4 bars, live recording with count-in and quantize, step grid, swing, metronome, song chaining. Paste can add to or replace a pattern, anything that removes notes asks first, and every project edit can be undone and redone (until you reload or switch projects).
 - **Import and export:** project files (including your samples), WAV, MIDI, audio files and microphone recording into pads.
 - **Visuals:** live scope and spectrum, waveform on each pad, trim editor with playhead, colour per instrument.
 - **Extras:** performance filter pad, solo and mute from the step grid or the mixer (whole instruments or single drum sounds), USB MIDI controllers (where the browser supports Web MIDI), autosave on the device.
 
-Keys: `ZXCV` `ASDF` `QWER` `1234` play pads, `Space` play/stop, `Shift+R` record, `-`/`=` pitch down/up, `Ctrl/Cmd+Z` undo.
+Keys: `ZXCV` `ASDF` `QWER` `1234` play pads, `Space` play/stop, `Shift+R` record, `-`/`=` pitch down/up (in piano view the `Z` and `Q` rows are the two octaves), `Ctrl/Cmd+Z` undo.
 
 ## iOS behaviour
 

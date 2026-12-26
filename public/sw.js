@@ -5,7 +5,7 @@ const SHELL = [
   '/icons/icon-192.png', '/icons/icon-512.png',
   ...['app', 'audio-session', 'background', 'demo', 'dsp', 'engine', 'history', 'kits', 'midifile', 'project', 'render',
     'samples', 'storage', 'ticker.worker', 'timing', 'transport', 'wav',
-    'ui/ask', 'ui/dom', 'ui/files', 'ui/fx', 'ui/instruments', 'ui/sequencer', 'ui/sound', 'ui/visuals'].map((f) => `/js/${f}.js`),
+    'ui/ask', 'ui/dom', 'ui/files', 'ui/fx', 'ui/instruments', 'ui/piano', 'ui/sequencer', 'ui/sound', 'ui/visuals'].map((f) => `/js/${f}.js`),
 ];
 
 self.addEventListener('install', (event) => {

@@ -1,4 +1,5 @@
 // Default banks and scales.
+import { INSTRUMENTS } from './dsp.js';
 
 export const SCALES = {
   minor: { name: 'Minor', steps: [0, 2, 3, 5, 7, 8, 10] },
@@ -64,6 +65,31 @@ const melodic = (id, name, color, instrument, octave, extra = {}) => ({
   settings: { ...PAD_DEFAULTS, mode: 'gate', ...extra },
 });
 const drum = (id, name, color, list) => ({ id, name, color, kind: 'drum', transpose: 0, pads: list.map(drumPad) });
+
+// Instrument names too long for a phone-sized tab.
+const SHORT = {
+  'sub-bass': '808 Sub', 'synth-bass': 'Syn Bass', 'square-bass': 'Sq Bass', 'reese-bass': 'Reese', 'wobble-bass': 'Wobble',
+  'finger-bass': 'Fingered', epiano: 'E Piano', harpsichord: 'Harpsi', 'rock-organ': 'Rock Org', accordion: 'Accord.',
+  'music-box': 'Mus Box', 'chip-lead': 'Chip', 'soft-lead': 'Soft Ld', 'poly-synth': '80s Poly',
+  'pwm-lead': 'Hollow', screech: 'Screech', 'muted-guitar': 'Muted Gt', 'nylon-guitar': 'Nylon Gt', 'rock-guitar': 'Drive Gt',
+  'synth-pluck': 'Pluck', vibes: 'Vibes', 'fm-bell': 'Bell', glockenspiel: 'Glock', xylophone: 'Xylo', 'steel-drum': 'Steel',
+  tubular: 'Chimes', saxophone: 'Sax', sax: 'Sax', 'pan-flute': 'Pan Flt', harmonica: 'Harmon.', clarinet: 'Clarinet',
+  'acid-bass': 'Acid', marimba: 'Marimba',
+};
+
+/** What a tab is called: melody banks are named after the instrument on them. */
+export const bankTitle = (bank) => (bank.kind === 'melodic' ? INSTRUMENTS[bank.instrument].name : bank.name);
+export const bankShort = (bank) => (bank.kind === 'melodic' ? SHORT[bank.instrument] ?? bankTitle(bank) : bank.short ?? bank.name);
+
+/** Tabs the user can add on top of the built-in ones (keeps MIDI export under 16 channels). */
+export const EXTRA_TABS = 6;
+const EXTRA_COLORS = ['#38bdf8', '#f97316', '#e879f9', '#84cc16', '#facc15', '#2dd4bf'];
+
+/** A new melody tab for `instrument`, set up like that instrument's usual bank. */
+export function extraBank(slot, instrument) {
+  const home = defaultBanks().find((b) => b.id === homeBank(instrument, INSTRUMENTS[instrument].group));
+  return { ...home, id: `extra-${slot}`, name: `Tab ${slot}`, color: EXTRA_COLORS[slot - 1], instrument, extra: true };
+}
 
 export function defaultBanks() {
   return [

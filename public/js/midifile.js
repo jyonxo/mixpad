@@ -1,5 +1,6 @@
 // Standard MIDI File export, for taking a beat into a DAW.
 import { swungPosition } from './timing.js';
+import { bankTitle } from './kits.js';
 
 const PPQ = 480;
 const TICKS_PER_STEP = PPQ / 4;
@@ -77,7 +78,7 @@ export function toMidi(project, order) {
       channel += 1;
     }
     for (const e of events) e.bytes[0] |= ch;
-    tracks.push(track(bank.name, events));
+    tracks.push(track(bankTitle(bank), events));
   }
   const header = chunk('MThd', [0, 1, 0, tracks.length, PPQ >> 8, PPQ & 255]);
   return new Uint8Array([...header, ...tracks.flat()]);
