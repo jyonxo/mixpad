@@ -101,6 +101,10 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360p
 
 .pitch-bar { display: flex; align-items: center; justify-content: center; gap: 6px; flex: none; font-size: 12px; }
 .pitch-bar .chip { min-height: 32px; padding: 0 11px; }
+#instrumentList .row { margin-bottom: 0; }
+#instruments h3 { margin: 12px 0 6px; }
+@media (min-width: 861px) and (min-height: 521px) { .banks { flex-wrap: wrap; overflow: visible; } }
+@media (max-width: 860px), (max-height: 520px) { .pitch-bar .wide { display: none; } .pitch-bar { gap: 4px; } .pitch-bar .chip { padding: 0 9px; } }
 #pitchLabel { flex: 0 1 190px; min-width: 0; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cell { font-size: 9px; font-weight: 800; color: #0d0f16; padding: 0; overflow: hidden; }
 .pad-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; flex: none; font-size: 12px; }
@@ -251,7 +255,7 @@ dialog::backdrop { background: #000a; }
   main { display: flex; flex-direction: row; padding: 4px 8px; gap: 8px; }
   .deck { display: flex !important; flex: none; width: 44vw; order: 0; gap: 4px; }
   .pitch-bar .chip { min-height: 26px; padding: 0 8px; }
-  #pitchLabel { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pitchLabel { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pad-tools .chip, .pad-tools select { min-height: 26px; }
   .banks button { padding: 3px 10px; font-size: 12px; }
   .pads { gap: 5px; }

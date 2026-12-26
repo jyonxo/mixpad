@@ -220,6 +220,23 @@ try {
     await page.locator('#patterns button').nth(0).click();
   });
 
+  await step('instruments are listed by name, and all banks are visible on a PC', async () => {
+    const clipped = await page.locator('#banks').evaluate((n) => n.scrollWidth - n.clientWidth);
+    assert.ok(clipped <= 0, `bank row hides ${clipped}px`);
+    for (const [name, bank] of [['Violin', 'Strings'], ['Cello', 'Strings'], ['Harp', 'Strings'], ['Flute', 'Winds'], ['Piano', 'Piano']]) {
+      await page.click('#instrumentsBtn');
+      await page.click(`#instrumentList button:text-is("${name}")`);
+      assert.equal(await page.textContent('.banks button[aria-pressed="true"]'), bank);
+      assert.match(await page.textContent('#pitchLabel'), new RegExp(`^${name} `));
+    }
+    await page.click('#instrumentsBtn');
+    await page.screenshot({ path: `${shots}/instruments.png` });
+    await page.fill('#instrumentSearch', 'vio');
+    assert.equal(await page.locator('#instrumentList button').count(), 1);
+    await page.keyboard.press('Escape');
+    await page.click('.banks button:has-text("Drums")');
+  });
+
   await step('sound editing: instrument, pitch, waveform trim', async () => {
     await page.click('.banks button:has-text("Keys")');
     await page.click('[data-tab="sound"]');
@@ -312,7 +329,7 @@ try {
       await m.page.tap('[aria-label^="Pad 1:"]');
       assert.equal(await started(m.page), 1);
       // Everything needed to play must be on screen without scrolling.
-      for (const selector of ['.banks button:first-child', '[aria-label^="Pad 1:"]', '[aria-label^="Pad 13:"]', '#playBtn', '#pitchUp']) {
+      for (const selector of ['.banks button:first-child', '[aria-label^="Pad 1:"]', '[aria-label^="Pad 13:"]', '#playBtn', '#pitchUp', '#instrumentsBtn']) {
         assert.ok(await m.page.locator(selector).evaluate((n) => {
           const r = n.getBoundingClientRect();
           return r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === n;

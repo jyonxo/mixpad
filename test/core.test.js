@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 
 import { synthDrum, synthNote, DRUM_IDS, INSTRUMENTS, rootFor } from '../public/js/dsp.js';
-import { defaultBanks, padNote } from '../public/js/kits.js';
+import { defaultBanks, padNote, homeBank } from '../public/js/kits.js';
 import {
   createProject, normalizeProject, toggleNote, setLength, quantizeStep, addRecorded, isAudible, toggleChannel, mergePattern,
 } from '../public/js/project.js';
@@ -40,6 +40,11 @@ test('default banks only refer to sounds that exist', () => {
       for (const pad of bank.pads) assert.ok(pad.sound === null || DRUM_IDS.includes(pad.sound), pad.sound);
     }
   }
+});
+
+test('every instrument has a melodic bank to load onto', () => {
+  const melodic = defaultBanks().filter((b) => b.kind === 'melodic').map((b) => b.id);
+  for (const [id, { group }] of Object.entries(INSTRUMENTS)) assert.ok(melodic.includes(homeBank(id, group)), id);
 });
 
 test('scales map pads to ascending notes', () => {

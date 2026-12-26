@@ -26,6 +26,10 @@ export const PAD_DEFAULTS = Object.freeze({
   reverb: 0, delay: 0,
 });
 
+/** The bank an instrument loads onto when picked from the instrument list. */
+const GROUP_BANKS = { Bass: 'bass', Keys: 'keys', Synth: 'lead', Pads: 'pads', Strings: 'strings', Guitar: 'guitar', Pluck: 'guitar', Mallet: 'mallets', Winds: 'winds' };
+export const homeBank = (id, group) => (id === 'piano' ? 'piano' : GROUP_BANKS[group]);
+
 const drumPad = ([sound, name, extra]) => ({ ...PAD_DEFAULTS, sound, name, ...extra });
 
 const OPEN = { choke: 1 };
@@ -67,12 +71,14 @@ export function defaultBanks() {
     drum('808', '808', '#ff8a3d', BEATBOX),
     drum('perc', 'Percussion', '#ffd23f', PERC),
     melodic('bass', 'Bass', '#3ddc97', 'synth-bass', 2),
+    melodic('piano', 'Piano', '#f4f1e8', 'piano', 4, { reverb: 0.15, release: 0.35 }),
     melodic('keys', 'Keys', '#2ec5ff', 'epiano', 4, { reverb: 0.15, release: 0.25 }),
     melodic('lead', 'Lead', '#7c7cff', 'super-lead', 4, { gain: 0.6, delay: 0.2 }),
     melodic('pads', 'Pads', '#c77dff', 'strings', 3, { gain: 0.6, reverb: 0.35, attack: 0.05, release: 0.5 }),
+    melodic('strings', 'Strings', '#fb7185', 'violin', 4, { gain: 0.65, reverb: 0.25, release: 0.3 }),
     melodic('guitar', 'Guitar', '#e0a458', 'nylon-guitar', 3, { reverb: 0.12, release: 0.3 }),
     melodic('mallets', 'Mallets', '#5eead4', 'kalimba', 4, { mode: 'oneshot', reverb: 0.2 }),
-    melodic('winds', 'Winds', '#a3e635', 'trumpet', 4, { gain: 0.65, reverb: 0.2, release: 0.15 }),
+    melodic('winds', 'Winds', '#a3e635', 'flute', 4, { gain: 0.65, reverb: 0.2, release: 0.15 }),
     drum('fx', 'FX', '#ff6ad5', FX),
     drum('user', 'My Sounds', '#9aa8c7', Array.from({ length: 16 }, (_, i) => [null, `Empty ${i + 1}`])),
   ];

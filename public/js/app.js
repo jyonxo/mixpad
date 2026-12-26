@@ -6,11 +6,13 @@ import { createSoundPanel } from './ui/sound.js';
 import { createSequencer } from './ui/sequencer.js';
 import { createFxPanel } from './ui/fx.js';
 import { createFiles } from './ui/files.js';
+import { createInstrumentPicker } from './ui/instruments.js';
 import { createGraph, updateGraph, resolve, startVoice, userSamples } from './engine.js';
 import { createAudioSession } from './audio-session.js';
 import { createTransport } from './transport.js';
 import { createBackgroundPlayer } from './background.js';
 import { padNote, noteName } from './kits.js';
+import { INSTRUMENTS } from './dsp.js';
 import { normalizeProject, usedSamples, toggleChannel, clamp } from './project.js';
 import { stepSeconds } from './timing.js';
 import { demoProject } from './demo.js';
@@ -89,6 +91,8 @@ const sequencer = createSequencer(app);
 const soundPanel = createSoundPanel(app);
 const fxPanel = createFxPanel(app);
 const files = createFiles(app);
+const instruments = createInstrumentPicker(app);
+$('#instrumentsBtn').addEventListener('click', () => instruments.open());
 const scope = createScope($('#scope'), () => graph?.analyser);
 
 // ---------------------------------------------------------------- saving, undo
@@ -321,7 +325,7 @@ function renderPitchBar() {
   const bank = app.bank();
   const melodic = bank.kind === 'melodic';
   $('#pitchLabel').textContent = melodic
-    ? `Octave ${bank.octave} · ${noteName(app.keyFor(0))} to ${noteName(app.keyFor(15))}`
+    ? `${INSTRUMENTS[bank.instrument].name} · ${noteName(app.keyFor(0))} to ${noteName(app.keyFor(15))}`
     : app.levels ? `${bank.pads[app.selected].name} · 16 pitches${bank.transpose ? ` (${signed(bank.transpose)})` : ''}`
       : `Kit pitch ${signed(bank.transpose)} st`;
   $('#pitchDown').disabled = melodic ? bank.octave <= 0 : bank.transpose <= -24;
@@ -371,17 +375,7 @@ function renderBanks() {
   $('#banks').replaceChildren(...app.project.banks.map((bank, i) => {
     const button = el('button', {
       textContent: bank.name, style: `--c:${bank.color}`,
-      onclick: () => {
-        releaseAll();
-        app.levels = false;
-        app.bankIndex = i;
-        lastColor = bank.color;
-        lastVoice = null;
-        renderBanks();
-        app.renderPads();
-        soundPanel.render();
-        sequencer.render();
-      },
+      onclick: () => app.showBank(i),
     });
     pressed(button, i === app.bankIndex);
     return button;
@@ -389,6 +383,26 @@ function renderBanks() {
   // There are more banks than fit on a phone; keep the chosen one on screen.
   $('#banks').children[app.bankIndex].scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
+
+app.showBank = (i) => {
+  releaseAll();
+  app.levels = false;
+  app.bankIndex = i;
+  lastColor = app.bank().color;
+  lastVoice = null;
+  renderBanks();
+  app.renderPads();
+  soundPanel.render();
+  sequencer.render();
+};
+
+// A mouse wheel or two-finger swipe up and down also scrolls the bank row.
+$('#banks').addEventListener('wheel', (e) => {
+  const row = e.currentTarget;
+  if (row.scrollWidth <= row.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  row.scrollLeft += e.deltaY;
+}, { passive: false });
 
 function syncTransport() {
   $('#playBtn').textContent = transport.playing ? '■' : '▶';
@@ -515,7 +529,7 @@ narrow.addEventListener('change', () => showTab(document.body.dataset.view));
 
 // ---------------------------------------------------------------- keyboard, MIDI
 
-const typing = (e) => e.target.matches('input:not([type=range]), textarea, select') || $('#menu').open || $('#confirm').open;
+const typing = (e) => e.target.matches('input:not([type=range]), textarea, select') || $('#menu').open || $('#confirm').open || $('#instruments').open;
 window.addEventListener('keydown', (e) => {
   if (typing(e)) return;
   const key = e.key.toLowerCase();

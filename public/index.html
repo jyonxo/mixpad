@@ -50,10 +50,11 @@
     <section class="deck" aria-label="Pads">
       <nav id="banks" class="banks" aria-label="Instrument banks"></nav>
       <div class="pitch-bar" role="group" aria-label="Pad pitch">
-        <button class="chip" id="pitchDown" aria-label="Pitch down">▼ Down</button>
+        <button class="chip" id="pitchDown" aria-label="Pitch down">▼<span class="wide"> Down</span></button>
         <span id="pitchLabel" aria-live="polite"></span>
-        <button class="chip" id="pitchUp" aria-label="Pitch up">▲ Up</button>
+        <button class="chip" id="pitchUp" aria-label="Pitch up">▲<span class="wide"> Up</span></button>
         <button class="chip" id="levelsBtn" aria-pressed="false" title="Play the selected sound at 16 different pitches">16 pitches</button>
+        <button class="chip primary" id="instrumentsBtn">♫ Instruments</button>
       </div>
       <div class="pads-area"><div id="pads" class="pads"></div></div>
       <div class="pad-tools">
@@ -159,6 +160,13 @@
       <li>To keep music going with the screen locked, start <b>Lock play</b> before locking.</li>
       <li>Export a project file now and then. Browsers can clear saved data.</li>
     </ul>
+  </dialog>
+
+  <dialog id="instruments" aria-labelledby="instrumentsTitle">
+    <form method="dialog" class="sheet-head"><h2 id="instrumentsTitle">Instruments</h2><button class="btn small" aria-label="Close">✕</button></form>
+    <label class="field">Find <input id="instrumentSearch" type="search" placeholder="piano, violin, flute…" autocomplete="off"></label>
+    <p class="muted">Picking one loads it onto its bank. Notes already recorded on that bank will play with it too.</p>
+    <div id="instrumentList"></div>
   </dialog>
 
   <dialog id="confirm" aria-labelledby="confirmTitle">
