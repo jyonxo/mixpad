@@ -226,14 +226,14 @@ try {
     for (const [name, bank] of [['Violin', 'Strings'], ['Cello', 'Strings'], ['Harp', 'Strings'], ['Flute', 'Winds'], ['Piano', 'Piano']]) {
       await page.click('#instrumentsBtn');
       await page.click(`#instrumentList button:text-is("${name}")`);
-      assert.equal(await page.textContent('.banks button[aria-pressed="true"]'), bank);
+      assert.equal(await page.getAttribute('.banks button[aria-pressed="true"]', 'aria-label'), bank);
       assert.match(await page.textContent('#pitchLabel'), new RegExp(`^${name} `));
     }
     await page.click('#instrumentsBtn');
     await page.screenshot({ path: `${shots}/instruments.png` });
     await page.fill('#instrumentSearch', 'vio');
     assert.equal(await page.locator('#instrumentList button').count(), 1);
-    await page.keyboard.press('Escape');
+    await page.click('#instruments [aria-label="Close"]');
     await page.click('.banks button:has-text("Drums")');
   });
 
@@ -335,6 +335,16 @@ try {
           return r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === n;
         }), `${selector} is not visible`);
       }
+      const offScreen = await m.page.locator('.banks button').evaluateAll((buttons) => buttons.filter((b) => {
+        const r = b.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return hit?.closest('button') !== b || r.left < 0 || r.right > innerWidth || b.scrollWidth > b.clientWidth;
+      }).map((b) => b.textContent));
+      assert.deepEqual(offScreen, [], 'banks hidden or cut off');
+      assert.ok((await m.page.locator('.pitch-bar').boundingBox()).height <= 36, 'pitch bar wraps');
+      await m.page.tap('#instrumentsBtn');
+      await m.page.screenshot({ path: `${shots}/${label}-instruments.png` });
+      await m.page.tap('#instruments [aria-label="Close"]');
       const overflow = await m.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert.ok(overflow <= 0, `page is ${overflow}px too wide`);
       await m.page.screenshot({ path: `${shots}/${label}.png` });

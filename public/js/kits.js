@@ -69,7 +69,7 @@ export function defaultBanks() {
   return [
     drum('drums', 'Drums', '#ff5470', DRUMS),
     drum('808', '808', '#ff8a3d', BEATBOX),
-    drum('perc', 'Percussion', '#ffd23f', PERC),
+    { ...drum('perc', 'Percussion', '#ffd23f', PERC), short: 'Perc' },
     melodic('bass', 'Bass', '#3ddc97', 'synth-bass', 2),
     melodic('piano', 'Piano', '#f4f1e8', 'piano', 4, { reverb: 0.15, release: 0.35 }),
     melodic('keys', 'Keys', '#2ec5ff', 'epiano', 4, { reverb: 0.15, release: 0.25 }),
@@ -80,6 +80,6 @@ export function defaultBanks() {
     melodic('mallets', 'Mallets', '#5eead4', 'kalimba', 4, { mode: 'oneshot', reverb: 0.2 }),
     melodic('winds', 'Winds', '#a3e635', 'flute', 4, { gain: 0.65, reverb: 0.2, release: 0.15 }),
     drum('fx', 'FX', '#ff6ad5', FX),
-    drum('user', 'My Sounds', '#9aa8c7', Array.from({ length: 16 }, (_, i) => [null, `Empty ${i + 1}`])),
+    { ...drum('user', 'My Sounds', '#9aa8c7', Array.from({ length: 16 }, (_, i) => [null, `Empty ${i + 1}`])), short: 'Mine' },
   ];
 }

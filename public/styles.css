@@ -75,7 +75,8 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360p
 .deck { display: flex; flex-direction: column; min-height: 0; min-width: 0; gap: 8px; }
 .side { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
 
-.banks { display: flex; gap: 6px; overflow-x: auto; flex: none; padding-bottom: 2px; scrollbar-width: none; }
+.banks { display: flex; flex-wrap: wrap; gap: 6px; flex: none; padding-bottom: 2px; }
+.banks .short { display: none; }
 .banks button { flex: none; padding: 7px 12px; border-radius: 10px; background: var(--panel-2); border-bottom: 3px solid var(--c); font-weight: 600; font-size: 13px; }
 .banks button[aria-pressed="true"] { background: var(--c); border-color: var(--c); color: #0d0f16; }
 
@@ -103,7 +104,18 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360p
 .pitch-bar .chip { min-height: 32px; padding: 0 11px; }
 #instrumentList .row { margin-bottom: 0; }
 #instruments h3 { margin: 12px 0 6px; }
-@media (min-width: 861px) and (min-height: 521px) { .banks { flex-wrap: wrap; overflow: visible; } }
+/* Phones and tablets: seven to a row, so both rows are always on screen. */
+@media (max-width: 860px), (max-height: 520px) {
+  .banks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .banks button { min-width: 0; min-height: 30px; padding: 0; font-size: 11px; white-space: nowrap; overflow: hidden; }
+  .banks .full { display: none; }
+  .banks .short { display: inline; }
+}
+@media (max-width: 380px) {
+  .banks button { font-size: 9.5px; }
+  .pitch-bar .chip { padding: 0 7px; font-size: 11px; }
+  #pitchLabel { font-size: 10px; line-height: 1.2; }
+}
 @media (max-width: 860px), (max-height: 520px) { .pitch-bar .wide { display: none; } .pitch-bar { gap: 4px; } .pitch-bar .chip { padding: 0 9px; } }
 #pitchLabel { flex: 0 1 190px; min-width: 0; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cell { font-size: 9px; font-weight: 800; color: #0d0f16; padding: 0; overflow: hidden; }
@@ -185,7 +197,7 @@ dialog { margin: auto; width: min(520px, 94vw); max-height: 88dvh; overflow: aut
 dialog::backdrop { background: #000a; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .field { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.field input { flex: 1; min-height: 40px; padding: 0 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; }
+.field input { flex: 1; min-width: 0; min-height: 40px; padding: 0 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; }
 .projects { list-style: none; max-height: 190px; overflow: auto; }
 .projects li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .projects li button:first-child { flex: 1; text-align: left; min-height: 36px; }
@@ -257,7 +269,7 @@ dialog::backdrop { background: #000a; }
   .pitch-bar .chip { min-height: 26px; padding: 0 8px; }
   #pitchLabel { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pad-tools .chip, .pad-tools select { min-height: 26px; }
-  .banks button { padding: 3px 10px; font-size: 12px; }
+  .banks button { min-height: 24px; font-size: 10px; border-bottom-width: 2px; }
   .pads { gap: 5px; }
   .pad { padding: 4px; border-radius: 9px; }
   .pad canvas { display: none; }

@@ -373,15 +373,14 @@ app.refresh = () => {
 
 function renderBanks() {
   $('#banks').replaceChildren(...app.project.banks.map((bank, i) => {
+    // Small screens show the short name so that every bank fits.
     const button = el('button', {
-      textContent: bank.name, style: `--c:${bank.color}`,
+      style: `--c:${bank.color}`, 'aria-label': bank.name,
       onclick: () => app.showBank(i),
-    });
+    }, el('span', { class: 'full', textContent: bank.name }), el('span', { class: 'short', textContent: bank.short ?? bank.name }));
     pressed(button, i === app.bankIndex);
     return button;
   }));
-  // There are more banks than fit on a phone; keep the chosen one on screen.
-  $('#banks').children[app.bankIndex].scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 app.showBank = (i) => {
@@ -395,14 +394,6 @@ app.showBank = (i) => {
   soundPanel.render();
   sequencer.render();
 };
-
-// A mouse wheel or two-finger swipe up and down also scrolls the bank row.
-$('#banks').addEventListener('wheel', (e) => {
-  const row = e.currentTarget;
-  if (row.scrollWidth <= row.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-  e.preventDefault();
-  row.scrollLeft += e.deltaY;
-}, { passive: false });
 
 function syncTransport() {
   $('#playBtn').textContent = transport.playing ? '■' : '▶';
