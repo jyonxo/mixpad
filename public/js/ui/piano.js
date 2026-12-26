@@ -76,11 +76,11 @@ export function createPiano(root, { onPress, onRelease }) {
     return node;
   }
 
-  function octave(low, codes) {
-    const row = el('div', { class: 'octave' });
+  function octave(low, codes, position) {
+    const row = el('div', { class: `octave ${position}` });
     for (const semi of WHITE) row.append(keyButton(low + semi, codes[semi], { class: 'key white' }));
     for (const [semi, boundary] of BLACK) {
-      row.append(keyButton(low + semi, codes[semi], { class: 'key black', style: `left:${(boundary / WHITE.length) * 100}%` }));
+      row.append(keyButton(low + semi, codes[semi], { class: 'key black', style: `--at:${boundary}` }));
     }
     return row;
   }
@@ -91,7 +91,7 @@ export function createPiano(root, { onPress, onRelease }) {
       keys = new Map();
       const low = lowestNote(bank);
       root.style.setProperty('--c', bank.color);
-      root.replaceChildren(octave(low + 12, UPPER), octave(low, LOWER));
+      root.replaceChildren(octave(low + 12, UPPER, 'upper'), octave(low, LOWER, 'lower'));
     },
     /** Light a key while it is held, or briefly when the sequencer plays it. */
     light(midi, on) {

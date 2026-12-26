@@ -15,7 +15,7 @@ There is no build step: `public/` is served as static assets (see `wrangler.json
 ## What's in it
 
 - **Pads:** 14 banks of 16 (Drums, 808, Percussion, Bass, Piano, Keys, Lead, Pads, Strings, Guitar, Mallets, Winds, FX, My Sounds), octave up/down, kit pitch, a 16 pitches mode, note repeat, tap-position velocity, choke groups.
-- **Piano view:** two octaves of keys in place of the pads, with octave up/down, slide between keys, and recording into the sequencer.
+- **Piano view:** two octaves of keys in place of the pads, with octave up/down, slide between keys, recording into the sequencer, and a full width mode in landscape and on desktop.
 - **Instruments:** 51 instruments playable in 8 scales, any root and octave, picked from a searchable list. Tabs are named after their instrument, you can add up to 6 more, and all of them are on screen on every device, plus 58 drum, percussion and effect sounds. All are generated in code.
 - **Sound shaping:** pitch, fine tune, filter frequency and resonance, volume, pan, attack, release, trim, reverse, reverb and echo.
 - **Sequencing:** patterns A–H of 1–4 bars, live recording with count-in and quantize, step grid, swing, metronome, song chaining. Paste can add to or replace a pattern, anything that removes notes asks first, and every project edit can be undone and redone (until you reload or switch projects).

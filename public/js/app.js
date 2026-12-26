@@ -45,6 +45,7 @@ const app = {
   levels: false, // "16 pitches": every pad plays the selected drum sound
   piano: localStorage.getItem('mixpad:view') === 'piano',
   pianoKey: null, // last piano key played
+  fullKeys: localStorage.getItem('mixpad:full') === 'yes',
   bank: () => app.project.banks[app.bankIndex],
   graph: () => graph,
   context: () => session.ctx,
@@ -375,6 +376,13 @@ function renderPitchBar() {
   $('#pitchUp').disabled = melodic ? bank.octave >= 6 : bank.transpose >= 24;
   $('#levelsBtn').hidden = melodic;
   $('#selectBtn').hidden = keysOn;
+  // Full width hides the side panel so the keys get the whole screen.
+  const full = keysOn && app.fullKeys;
+  document.body.classList.toggle('full-keys', full);
+  $('#fullBtn').hidden = !keysOn;
+  $('#fullBtn').replaceChildren(full ? '⤡' : '⤢', el('span', { class: 'wide', textContent: full ? ' Panels' : ' Full width' }));
+  $('#fullBtn').setAttribute('aria-label', full ? 'Show the side panels' : 'Full width keyboard');
+  pressed($('#fullBtn'), full);
   $('#pianoBtn').textContent = keysOn ? '▦ Pads' : '🎹 Piano';
   pressed($('#pianoBtn'), keysOn);
   for (const [id, arrow] of [['#pitchDown', 'down'], ['#pitchUp', 'up']]) {
@@ -409,6 +417,12 @@ $('#pianoBtn').addEventListener('click', () => {
     return toast('The keys play melody instruments, so you are on the Piano tab now.', 3500);
   }
   app.showBank(app.bankIndex);
+});
+$('#fullBtn').addEventListener('click', () => {
+  releaseAll();
+  app.fullKeys = !app.fullKeys;
+  localStorage.setItem('mixpad:full', app.fullKeys ? 'yes' : 'no');
+  renderPitchBar();
 });
 $('#levelsBtn').addEventListener('click', () => {
   releaseAll();

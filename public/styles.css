@@ -135,12 +135,12 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360p
 
 /* ---------- piano ---------- */
 .piano { display: flex; flex-direction: column; gap: 8px; width: 100%; height: 100%; max-width: 720px; max-height: 480px; }
-.octave { position: relative; flex: 1; min-height: 0; display: flex; gap: 3px; }
+.octave { --whites: 8; position: relative; flex: var(--whites); min-width: 0; min-height: 0; display: flex; gap: 3px; }
 .key { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; touch-action: none; }
 .key kbd { font: 10px ui-monospace, monospace; opacity: .55; color: inherit; }
 .key span { font-size: 11px; font-weight: 700; }
 .key.white { flex: 1; min-width: 0; padding-bottom: 6px; background: linear-gradient(#dfe2ee, #fff); color: #1d2233; border-radius: 4px 4px 9px 9px; box-shadow: 0 3px 0 #0006; }
-.key.black { position: absolute; top: 0; width: 8%; height: 60%; margin-left: -4%; padding-bottom: 5px; z-index: 1; background: linear-gradient(#090b11, #2a3047); color: #eef0f8; border-radius: 0 0 7px 7px; box-shadow: 0 3px 5px #0009; }
+.key.black { position: absolute; top: 0; left: calc(var(--at) / var(--whites) * 100%); width: calc(64% / var(--whites)); height: 60%; margin-left: calc(-32% / var(--whites)); padding-bottom: 5px; z-index: 1; background: linear-gradient(#090b11, #2a3047); color: #eef0f8; border-radius: 0 0 7px 7px; box-shadow: 0 3px 5px #0009; }
 .key.down { background: var(--c); color: #0d0f16; box-shadow: 0 0 16px var(--c); }
 @media (hover: none) { .key kbd { display: none; } }
 
@@ -295,5 +295,21 @@ dialog::backdrop { background: #000a; }
   body[data-view="pads"] .panel[data-panel="seq"] { display: block; }
   .track, .ruler { grid-template-columns: 112px repeat(8, minmax(0, 1fr)); }
   .cell, .name button { height: 30px; }
+}
+/* A phone held upright is already full width. */
+@media (max-width: 860px) and (orientation: portrait) { #fullBtn { display: none; } }
+/* Full width keyboard: no side panel, both octaves in one long row. */
+@media (min-width: 861px), (orientation: landscape) {
+  body.full-keys main { display: flex; flex-direction: column; }
+  body.full-keys .side { display: none; }
+  body.full-keys .deck { display: flex !important; flex: 1; width: auto; min-height: 0; }
+  body.full-keys .piano { flex-direction: row-reverse; gap: 3px; max-width: none; max-height: 460px; }
+  /* Side by side, the upper octave supplies the C where the two meet. */
+  body.full-keys .octave.lower { --whites: 7; }
+  body.full-keys .octave.lower > .white:nth-child(8) { display: none; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  body.full-keys .banks { grid-template-columns: repeat(auto-fit, minmax(46px, 1fr)); }
+  body.full-keys .key.white { padding-bottom: 4px; }
 }
 @media (prefers-reduced-motion: reduce) { .rec, .pad.looping { animation: none !important; } }

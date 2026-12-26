@@ -276,6 +276,15 @@ try {
     assert.equal(await started(page), before + 5);
     assert.equal(await page.locator('#piano .key.down').count(), 0);
     await page.screenshot({ path: `${shots}/piano.png` });
+    await page.click('#fullBtn');
+    assert.ok((await page.locator('#piano').boundingBox()).width > 1300);
+    await page.screenshot({ path: `${shots}/desktop-full.png` });
+    // Pads bring the panels back by themselves; the choice returns with the keys.
+    await page.click('.banks button[data-bank="drums"]');
+    assert.equal(await page.locator('.side').isVisible(), true);
+    await page.click('.banks button[data-bank="piano"]');
+    assert.equal(await page.locator('.side').isVisible(), false);
+    await page.click('#fullBtn');
     await page.click('#pitchUp');
     assert.equal(await page.locator('#piano .key[aria-label="C4"]').count(), 0);
     assert.match(await page.textContent('#pitchLabel'), /C5 to C7/);
@@ -430,6 +439,28 @@ try {
       await m.page.tap('#piano .key[aria-label="C4"] >> nth=0');
       assert.equal(await started(m.page), sounds + 1);
       await m.page.screenshot({ path: `${shots}/${label}-piano.png` });
+      // Upright screens are already full width, so there is no button.
+      assert.equal(await m.page.locator('#fullBtn').isVisible(), label === 'landscape');
+      if (label === 'landscape') {
+          await m.page.tap('#fullBtn');
+          const width = await m.page.evaluate(() => innerWidth);
+          assert.ok((await m.page.locator('#piano').boundingBox()).width > width * 0.95, 'keys fill the width');
+          assert.equal(await m.page.locator('.side').isVisible(), false);
+          const tops = await m.page.locator('#piano .octave').evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().top));
+          assert.equal(tops[0], tops[1], 'octaves side by side');
+          const [low, high] = await Promise.all(['C4', 'B5'].map((n) => m.page.locator(`#piano .key[aria-label="${n}"]`).boundingBox()));
+          assert.ok(low.x < high.x, 'low notes on the left');
+          assert.equal(await m.page.locator('#piano .key[aria-label="C5"]:visible').count(), 1, 'one middle C');
+          const rows = await m.page.locator('.banks button').evaluateAll((ns) => new Set(ns.map((n) => n.getBoundingClientRect().top)).size);
+          assert.equal(rows, 1, 'tabs fit one row');
+          assert.ok(high.y + 40 < await m.page.evaluate(() => innerHeight));
+          const count = await started(m.page);
+          await m.page.tap('#piano .key[aria-label="E5"]');
+          assert.equal(await started(m.page), count + 1);
+          await m.page.screenshot({ path: `${shots}/landscape-full.png` });
+          await m.page.tap('#fullBtn');
+          assert.equal(await m.page.locator('.side').isVisible(), true);
+      }
       await m.page.tap('#pianoBtn');
       await m.page.tap('.banks button[data-bank="drums"]');
       const overflow = await m.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
